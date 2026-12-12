@@ -34,7 +34,7 @@ npm install
 Salin `.env.example` ke `.env.local` dan isi dengan credentials Supabase Anda:
 
 ```env
-NEXT_PUBLIC_SUPABASE_URL=https://xzctjwmdckjmuljfrfol.supabase.co
+NEXT_PUBLIC_SUPABASE_URL=https://your-project-id.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key-here
 SUPABASE_SERVICE_ROLE_KEY=your-service-role-key-here
 ```
