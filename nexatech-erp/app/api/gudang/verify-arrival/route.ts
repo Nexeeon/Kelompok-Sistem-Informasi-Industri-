@@ -1,37 +1,55 @@
 import { NextRequest, NextResponse } from 'next/server';
-import db from '@/lib/db';
+import { supabaseAdmin } from '@/lib/supabase';
 
 export async function POST(request: NextRequest) {
   try {
     const { restockId, productId, qty, userId } = await request.json();
 
-    // Update restock order status
-    const updateRestock = db.prepare(`
-      UPDATE restock_orders
-      SET status_pengiriman = 'Tiba di Gudang'
-      WHERE id = ?
-    `);
+    // Get PO number for logging
+    const { data: restock, error: restockError } = await supabaseAdmin
+      .from('restock_orders')
+      .select('no_po')
+      .eq('id', restockId)
+      .single();
 
-    // Update product stock
-    const updateStock = db.prepare(`
-      UPDATE products
-      SET stok = stok + ?
-      WHERE id = ?
-    `);
+    if (restockError) throw restockError;
+
+    // Update restock order status
+    await supabaseAdmin
+      .from('restock_orders')
+      .update({ status_pengiriman: 'Tiba di Gudang' })
+      .eq('id', restockId);
+
+    // Try using RPC first, fallback to manual update
+    const { error: rpcError } = await supabaseAdmin.rpc('increment_stock', {
+      product_id_param: productId,
+      qty_param: qty
+    });
+
+    // Fallback if RPC doesn't exist or fails
+    if (rpcError) {
+      const { data: product } = await supabaseAdmin
+        .from('products')
+        .select('stok')
+        .eq('id', productId)
+        .single();
+      
+      await supabaseAdmin
+        .from('products')
+        .update({ stok: (product?.stok || 0) + qty })
+        .eq('id', productId);
+    }
 
     // Insert stock log
-    const insertLog = db.prepare(`
-      INSERT INTO stock_logs (product_id, jenis_transaksi, jumlah, keterangan, user_id)
-      VALUES (?, 'Masuk', ?, ?, ?)
-    `);
-
-    // Get PO number for logging
-    const restock = db.prepare('SELECT no_po FROM restock_orders WHERE id = ?').get(restockId) as any;
-
-    // Execute updates
-    updateRestock.run(restockId);
-    updateStock.run(qty, productId);
-    insertLog.run(productId, qty, `Restock dari PO ${restock.no_po}`, userId);
+    await supabaseAdmin
+      .from('stock_logs')
+      .insert({
+        product_id: productId,
+        jenis_transaksi: 'Masuk',
+        jumlah: qty,
+        keterangan: `Restock dari PO ${restock.no_po}`,
+        user_id: userId,
+      });
 
     return NextResponse.json({ success: true });
   } catch (error) {

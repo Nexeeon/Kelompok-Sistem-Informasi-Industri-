@@ -60,7 +60,7 @@ export async function GET() {
       .order('created_at', { ascending: true });
 
     // Format data untuk response
-    const formattedOrders = restockOrders?.map(order => ({
+    const formattedOrders = restockOrders?.map((order: any) => ({
       id: order.id,
       no_po: order.no_po,
       nama_supplier: order.suppliers?.nama_supplier || '-',

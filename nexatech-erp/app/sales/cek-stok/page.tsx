@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Sidebar from '@/components/Sidebar';
 import StatusBadge from '@/components/StatusBadge';
@@ -44,7 +44,7 @@ export default function CekStokPage() {
     setUser(parsedUser);
   }, [router]);
 
-  const handleSearch = async () => {
+  const handleSearch = useCallback(async () => {
     if (!searchQuery.trim()) {
       setSearchResults([]);
       return;
@@ -60,7 +60,7 @@ export default function CekStokPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [searchQuery]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -68,7 +68,7 @@ export default function CekStokPage() {
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [searchQuery]);
+  }, [searchQuery, handleSearch]);
 
   if (!user) {
     return <div className="min-h-screen flex items-center justify-center"><p>Memuat...</p></div>;
@@ -172,7 +172,7 @@ export default function CekStokPage() {
         {!loading && searchQuery && searchResults.length === 0 && (
           <div className="card text-center py-12">
             <p className="text-nexatech-text-muted">
-              Tidak ada produk ditemukan untuk "{searchQuery}"
+              Tidak ada produk ditemukan untuk &quot;{searchQuery}&quot;
             </p>
           </div>
         )}

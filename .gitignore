@@ -9,3 +9,10 @@ nexatech-erp/.env
 nexatech-erp/.env.*
 !nexatech-erp/.env.example
 *.db-journal
+
+.env
+.env.*
+!.env.example
+nexatech-erp/.env
+nexatech-erp/.env.*
+!nexatech-erp/.env.example

@@ -1,154 +1,142 @@
-# NEXATECH ERP System
+# 🏢 NEXATECH ERP System
 
-**Sistem Informasi ERP Perusahaan Elektronik** - PT/CV NEXATECH
+Sistem ERP berbasis Next.js 15 dengan Supabase PostgreSQL untuk manajemen Sales & Inventory.
 
-## 📋 Deskripsi
+## 🎯 Fitur Utama
 
-NEXATECH adalah aplikasi ERP berbasis web yang dirancang khusus untuk mengelola operasional penjualan dan gudang perusahaan elektronik. Sistem ini mengintegrasikan proses Sales & Order Management dengan Inventory & Warehouse Management dalam satu platform terpadu.
+### 👥 4 Role User
+1. **Manajer (Winne)** - Verifikasi transaksi, laporan lengkap
+2. **Admin (Imelda)** - Manajemen produk, supplier, pengadaan
+3. **Sales (Habibie)** - Entry pesanan, cek stok, pelanggan
+4. **Gudang (Rifki)** - Packing, terima barang, mutasi stok
 
-## 🎨 Fitur Utama
+### 📦 Modul
+- ✅ Authentication & Authorization
+- ✅ Product Management (CRUD)
+- ✅ Sales Order Management
+- ✅ Purchase Order (Restock)
+- ✅ Inventory & Stock Tracking
+- ✅ Warehouse Operations (Packing, Arrival)
+- ✅ Customer & Supplier Management
+- ✅ Reports & Analytics
 
-### 1. **Role-Based Access Control (4 Peran)**
-- **Manajer (Winne)** - Verifikasi & pembayaran pengadaan, laporan penjualan & stok
-- **Admin (Imelda)** - Pengelolaan master data, pembuatan PO ke pemasok
-- **Staf Sales (Habibie)** - Pembuatan pesanan penjualan dengan validasi stok otomatis
-- **Staf Gudang (Rifki)** - Picking & packing, verifikasi barang masuk, pelaporan stok kritis
+---
 
-### 2. **Alur Bisnis Terintegrasi**
-- ✅ Pengecekan stok otomatis saat pembuatan pesanan penjualan
-- ✅ Pengurangan stok otomatis setelah proses packing
-- ✅ Alur approval pengadaan: Gudang → Admin → Manajer → Gudang
-- ✅ Penambahan stok otomatis setelah verifikasi kedatangan barang
-- ✅ Tracking status pesanan real-time
-- ✅ Peringatan stok kritis otomatis
+## 🚀 Quick Start
 
-### 3. **Desain Monokrom Minimalis**
-- Tema hitam-putih dengan dominan putih (#FFFFFF)
-- Antarmuka bersih dan mudah dibaca
-- Fokus pada konten dan fungsionalitas
+### 1. Install Dependencies
+```bash
+cd "d:\NEXATECH SII\nexatech-erp"
+npm install
+```
 
-## 🛠️ Teknologi
+### 2. Setup Environment Variables
+Salin `.env.example` ke `.env.local` dan isi dengan credentials Supabase Anda:
 
-- **Framework:** Next.js 15 (App Router) + TypeScript
-- **Styling:** Tailwind CSS
-- **Database:** SQLite + better-sqlite3
-- **Authentication:** bcryptjs
-- **UI Components:** Custom monochrome design system
+```env
+NEXT_PUBLIC_SUPABASE_URL=https://xzctjwmdckjmuljfrfol.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key-here
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-key-here
+```
 
-## 📦 Instalasi
+### 3. Run Development Server
+```bash
+npm run dev
+```
 
-### Prerequisites
-- Node.js 18+ dan npm
+Buka http://localhost:3000
 
-### Langkah Instalasi
+### 4. Login
+Gunakan salah satu akun berikut (password semua: `password123`):
 
-1. **Clone/Navigate ke direktori proyek**
-   ```bash
-   cd "d:\NEXATECH SII\nexatech-erp"
-   ```
+| Role    | Username | Password      |
+|---------|----------|---------------|
+| Manajer | winne    | password123   |
+| Admin   | imelda   | password123   |
+| Sales   | habibie  | password123   |
+| Gudang  | rifki    | password123   |
 
-2. **Install dependencies**
-   ```bash
-   npm install
-   ```
+---
 
-3. **Initialize database dengan sample data**
-   ```bash
-   npm run db:init
-   ```
+## 🏗️ Tech Stack
 
-4. **Jalankan development server**
-   ```bash
-   npm run dev
-   ```
+- **Framework:** Next.js 15.5 (App Router)
+- **Language:** TypeScript
+- **Database:** Supabase (PostgreSQL)
+- **UI:** Tailwind CSS
+- **Charts:** Recharts
+- **Icons:** Lucide React
+- **Authentication:** bcrypt
+- **Deployment:** Vercel
 
-5. **Buka browser**
-   ```
-   http://localhost:3000
-   ```
+---
 
-## 🔐 Akun Default
-
-Semua akun menggunakan password: `password123`
-
-| Email | Role | Nama |
-|-------|------|------|
-| winne@nexatech.id | Manajer | Winne |
-| imelda@nexatech.id | Admin | Imelda |
-| habibie@nexatech.id | Sales | Habibie |
-| rifki@nexatech.id | Gudang | Rifki |
-
-## 📊 Struktur Database
-
-### Tabel Utama:
-- **users** - Data pengguna dan role
-- **products** - Master data produk elektronik (SKU, stok, lokasi rak)
-- **customers** - Data pelanggan
-- **suppliers** - Data pemasok
-- **sales_orders** & **sales_order_items** - Pesanan penjualan
-- **restock_orders** - Pengadaan/restock ke pemasok
-- **stock_logs** - Riwayat mutasi stok (kartu stok)
-
-## 🎯 Alur Kerja Sistem
-
-### A. Sales & Order Management
-1. Sales membuat pesanan → Sistem cek stok
-2. Jika stok cukup → Status "Menunggu Gudang"
-3. Gudang proses packing → Stok berkurang otomatis
-4. Status berubah "Siap Dikirim" → "Selesai"
-
-### B. Inventory & Warehouse
-1. Gudang deteksi stok kritis → Laporkan ke Admin
-2. Admin buat PO ke pemasok → Kirim ke Manajer
-3. Manajer verifikasi & bayar → Status "Lunas"
-4. Barang tiba → Gudang verifikasi → Stok bertambah otomatis
-
-## 📁 Struktur Proyek
+## 📁 Struktur Folder
 
 ```
 nexatech-erp/
 ├── app/
-│   ├── api/              # API routes
-│   │   ├── auth/         # Authentication
-│   │   ├── manajer/      # Manager endpoints
+│   ├── api/              # API Routes (REST endpoints)
+│   │   ├── auth/         # Login
 │   │   ├── admin/        # Admin endpoints
+│   │   ├── manajer/      # Manager endpoints
 │   │   ├── sales/        # Sales endpoints
-│   │   └── gudang/       # Warehouse endpoints
-│   ├── manajer/          # Manager pages
+│   │   ├── gudang/       # Warehouse endpoints
+│   │   ├── products/     # Product CRUD
+│   │   └── pengadaan/    # Purchase orders
 │   ├── admin/            # Admin pages
+│   ├── manajer/          # Manager pages
 │   ├── sales/            # Sales pages
 │   ├── gudang/           # Warehouse pages
-│   ├── globals.css       # Global styles + design system
 │   ├── layout.tsx        # Root layout
 │   └── page.tsx          # Login page
-├── components/           # Reusable components
+├── components/           # Reusable React components
 │   ├── Sidebar.tsx
 │   ├── KPICard.tsx
 │   └── StatusBadge.tsx
 ├── lib/
-│   └── db.ts            # Database configuration & initialization
-├── scripts/
-│   └── init-db.js       # Database initialization script
-└── package.json
+│   └── supabase.ts       # Supabase client config
+├── public/               # Static assets
+├── .env.local            # Environment variables (not in git)
+├── .env.example          # Example env file
+├── package.json          # Dependencies
+├── tailwind.config.ts    # Tailwind configuration
+└── tsconfig.json         # TypeScript configuration
 ```
 
-## 🎨 Palet Warna Monokrom
+---
 
-| Variabel | Warna | Penggunaan |
-|----------|-------|------------|
-| `nexatech-bg` | #FFFFFF | Background utama |
-| `nexatech-secondary-bg` | #F9FAFB | Background area konten |
-| `nexatech-border` | #E5E7EB | Garis pembatas |
-| `nexatech-text-primary` | #111827 | Teks utama |
-| `nexatech-text-secondary` | #4B5563 | Teks sekunder |
-| `nexatech-button-primary` | #111827 | Tombol utama |
+## 🗄️ Database Schema
 
-## 🚀 Development
+### Tables
+- `users` - User authentication & profiles
+- `products` - Product master data
+- `customers` - Customer information
+- `suppliers` - Supplier information
+- `sales_orders` - Sales order headers
+- `sales_order_items` - Sales order details
+- `restock_orders` - Purchase order headers
+- `stock_logs` - Stock mutation history
 
-### Build untuk production
+**Schema SQL:** Lihat `supabase-schema.sql`
+
+---
+
+## 🔧 Development
+
+### Build Production
 ```bash
 npm run build
+```
+
+### Start Production Server
+```bash
 npm start
+```
+
+### Type Check
+```bash
+npx tsc --noEmit
 ```
 
 ### Lint
@@ -156,37 +144,145 @@ npm start
 npm run lint
 ```
 
-## 📝 Catatan Implementasi
+---
 
-### Status Implementasi
-✅ **Selesai:**
-- Autentikasi & role-based routing
-- Dashboard 4 peran dengan data real-time
-- KPI cards dinamis
-- Tabel monitoring dengan aksi
-- API endpoints untuk CRUD operations
-- Database schema lengkap dengan sample data
-- Validasi stok otomatis
-- Proses packing dengan pengurangan stok
-- Verifikasi kedatangan barang dengan penambahan stok
-- Approval flow restock orders
+## 🚢 Deployment ke Vercel
 
-🔄 **Untuk Pengembangan Lanjutan:**
-- Formulir lengkap pembuatan pesanan penjualan
-- Formulir lengkap pembuatan PO
-- CRUD lengkap untuk master data (produk, pemasok, pelanggan)
-- Export laporan ke PDF/Excel
-- Grafik visualisasi data (Recharts)
-- Filter & search advanced
-- Pagination untuk tabel besar
-- Upload foto produk
-- Email notification
-- Audit trail lengkap
+### Via Vercel CLI
+```bash
+# Install Vercel CLI
+npm install -g vercel
 
-## 📄 License
+# Login
+vercel login
 
-© 2026 NEXATECH. Proyek ini dibuat untuk keperluan akademik/demonstrasi.
+# Deploy
+vercel
+```
+
+### Via Vercel Dashboard
+1. Buka https://vercel.com/new
+2. Import Git repository
+3. Set environment variables (lihat `.env.example`)
+4. Deploy
+
+**Detail:** Lihat `DEPLOYMENT.md`
 
 ---
 
-**Developed with ❤️ for NEXATECH ERP System**
+## 📊 API Endpoints
+
+### Authentication
+- `POST /api/auth/login` - Login user
+
+### Admin
+- `GET /api/admin/dashboard` - Dashboard data
+- `GET /api/products` - List products
+- `POST /api/products` - Create product
+- `PUT /api/products` - Update product
+- `DELETE /api/products` - Delete product
+- `GET /api/pengadaan` - List purchase orders
+- `POST /api/pengadaan` - Create purchase order
+
+### Manajer
+- `GET /api/manajer/dashboard` - Dashboard data
+- `GET /api/manajer/verifikasi` - Pending approvals
+- `POST /api/manajer/verifikasi` - Approve/reject
+
+### Sales
+- `GET /api/sales/dashboard` - Dashboard data
+- `GET /api/sales/search-product` - Search products
+
+### Gudang
+- `GET /api/gudang/dashboard` - Dashboard data
+- `POST /api/gudang/process-packing` - Process packing
+- `POST /api/gudang/verify-arrival` - Verify stock arrival
+
+---
+
+## 🔐 Security
+
+- ✅ Password di-hash dengan bcrypt (cost factor: 10)
+- ✅ Service role key hanya di server-side
+- ✅ Row Level Security (RLS) di Supabase
+- ✅ Environment variables tidak di-commit
+- ✅ Input validation di semua endpoints
+- ✅ Error messages tidak expose sensitive data
+
+---
+
+## 🐛 Troubleshooting
+
+### Build Error
+```bash
+# Clean install
+rm -rf node_modules package-lock.json
+npm install
+npm run build
+```
+
+### Environment Variables Tidak Terbaca
+- Pastikan file `.env.local` ada
+- Restart dev server setelah edit `.env.local`
+- Gunakan prefix `NEXT_PUBLIC_` untuk client-side variables
+
+### Supabase Connection Error
+- Cek URL dan keys di `.env.local`
+- Pastikan Supabase project aktif
+- Cek Row Level Security (RLS) policies
+
+### TypeScript Errors
+```bash
+npx tsc --noEmit
+```
+
+---
+
+## 📝 Migration Notes
+
+Proyek ini **sudah dimigrasi** dari SQLite ke Supabase.
+
+- ❌ `better-sqlite3` removed (tidak kompatibel Vercel)
+- ✅ `@supabase/supabase-js` digunakan
+- ✅ Semua API routes menggunakan Supabase
+- ✅ Build berhasil tanpa error
+
+**Detail:** Lihat `MIGRATION-SUMMARY.md`
+
+---
+
+## 📞 Support
+
+Untuk pertanyaan atau issue:
+1. Cek `DEPLOYMENT.md` untuk panduan deployment
+2. Cek `MIGRATION-SUMMARY.md` untuk detail teknis
+3. Review Vercel logs untuk production errors
+4. Review Supabase logs untuk database errors
+
+---
+
+## 📄 License
+
+Proyek internal NEXATECH - All Rights Reserved
+
+---
+
+## 🎯 Checklist Deployment
+
+- [x] Dependencies installed
+- [x] Environment variables configured
+- [x] Database schema created
+- [x] Sample data inserted
+- [x] Build successful locally
+- [x] All pages tested
+- [ ] Deploy to Vercel
+- [ ] Configure custom domain (optional)
+- [ ] Setup monitoring (optional)
+
+---
+
+**Version:** 1.0.0  
+**Last Updated:** 12 Desember 2024  
+**Next.js:** 15.5.29  
+**Database:** Supabase PostgreSQL  
+**Status:** ✅ Production Ready

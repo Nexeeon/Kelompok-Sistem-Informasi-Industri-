@@ -1,64 +1,63 @@
 import { NextResponse } from 'next/server';
-import db from '@/lib/db';
+import { supabaseAdmin } from '@/lib/supabase';
 
 export async function GET() {
   try {
-    // Products needing restock
-    const restockRequests = db
-      .prepare(`
-        SELECT id, nama_produk, kategori, stok, stok_minimum
-        FROM products
-        WHERE stok <= stok_minimum
-        ORDER BY stok ASC
-      `)
-      .all();
+    // Products needing restock - fetch all and filter client-side
+    const { data: allProducts } = await supabaseAdmin
+      .from('products')
+      .select('id, nama_produk, kategori, stok, stok_minimum')
+      .order('stok', { ascending: true });
+
+    // Filter products where stok <= stok_minimum
+    const restockRequests = allProducts?.filter(p => p.stok <= p.stok_minimum) || [];
 
     // Orders waiting for manager approval
-    const menungguPembayaran = db
-      .prepare(`
-        SELECT COUNT(*) as count
-        FROM restock_orders
-        WHERE status_pembayaran = 'Menunggu'
-      `)
-      .get() as any;
+    const { count: menungguPembayaran } = await supabaseAdmin
+      .from('restock_orders')
+      .select('*', { count: 'exact', head: true })
+      .eq('status_pembayaran', 'Menunggu');
 
     // Orders in delivery
-    const barangDalamPengiriman = db
-      .prepare(`
-        SELECT COUNT(*) as count
-        FROM restock_orders
-        WHERE status_pengiriman = 'Dikirim'
-      `)
-      .get() as any;
+    const { count: barangDalamPengiriman } = await supabaseAdmin
+      .from('restock_orders')
+      .select('*', { count: 'exact', head: true })
+      .eq('status_pengiriman', 'Dikirim');
 
     // Total active products
-    const totalProdukAktif = db
-      .prepare('SELECT COUNT(*) as count FROM products')
-      .get() as any;
+    const { count: totalProdukAktif } = await supabaseAdmin
+      .from('products')
+      .select('*', { count: 'exact', head: true });
 
-    // All purchase orders
-    const purchaseOrders = db
-      .prepare(`
-        SELECT 
-          ro.id,
-          ro.no_po,
-          s.nama_supplier,
-          p.nama_produk,
-          ro.status_pembayaran,
-          ro.status_pengiriman
-        FROM restock_orders ro
-        JOIN suppliers s ON ro.supplier_id = s.id
-        JOIN products p ON ro.product_id = p.id
-        ORDER BY ro.created_at DESC
-        LIMIT 10
+    // All purchase orders with joins
+    const { data: purchaseOrdersData } = await supabaseAdmin
+      .from('restock_orders')
+      .select(`
+        id,
+        no_po,
+        status_pembayaran,
+        status_pengiriman,
+        suppliers!inner (nama_supplier),
+        products!inner (nama_produk)
       `)
-      .all();
+      .order('created_at', { ascending: false })
+      .limit(10);
+
+    // Format purchase orders
+    const purchaseOrders = purchaseOrdersData?.map((po: any) => ({
+      id: po.id,
+      no_po: po.no_po,
+      nama_supplier: po.suppliers?.nama_supplier || '-',
+      nama_produk: po.products?.nama_produk || '-',
+      status_pembayaran: po.status_pembayaran,
+      status_pengiriman: po.status_pengiriman,
+    })) || [];
 
     return NextResponse.json({
       permintaanRestock: restockRequests.length,
-      menungguPembayaran: menungguPembayaran.count,
-      barangDalamPengiriman: barangDalamPengiriman.count,
-      totalProdukAktif: totalProdukAktif.count,
+      menungguPembayaran: menungguPembayaran || 0,
+      barangDalamPengiriman: barangDalamPengiriman || 0,
+      totalProdukAktif: totalProdukAktif || 0,
       restockRequests,
       purchaseOrders,
     });

@@ -17,12 +17,7 @@ export async function GET(request: NextRequest) {
       query = query.or(`nama_produk.ilike.%${search}%,sku.ilike.%${search}%`);
     }
 
-    // Filter stok kritis
-    if (kritisOnly === 'true') {
-      query = query.lte('stok', supabaseAdmin.raw('stok_minimum'));
-    }
-
-    const { data: products, error } = await query.order('id', { ascending: true });
+    const { data: allProducts, error } = await query.order('id', { ascending: true });
 
     if (error) {
       console.error('Error fetching products:', error);
@@ -30,6 +25,12 @@ export async function GET(request: NextRequest) {
         { error: 'Gagal mengambil data produk' },
         { status: 500 }
       );
+    }
+
+    // Filter stok kritis client-side if needed
+    let products = allProducts;
+    if (kritisOnly === 'true') {
+      products = allProducts?.filter(p => p.stok <= p.stok_minimum) || [];
     }
 
     return NextResponse.json({ products });

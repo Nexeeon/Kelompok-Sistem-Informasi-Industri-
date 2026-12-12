@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import db from '@/lib/db';
+import { supabaseAdmin } from '@/lib/supabase';
 
 export async function GET(request: NextRequest) {
   try {
@@ -10,16 +10,13 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ products: [] });
     }
 
-    const products = db
-      .prepare(`
-        SELECT id, sku, nama_produk, stok, harga
-        FROM products
-        WHERE nama_produk LIKE ? OR sku LIKE ?
-        LIMIT 10
-      `)
-      .all(`%${query}%`, `%${query}%`);
+    const { data: products } = await supabaseAdmin
+      .from('products')
+      .select('id, sku, nama_produk, stok, harga')
+      .or(`nama_produk.ilike.%${query}%,sku.ilike.%${query}%`)
+      .limit(10);
 
-    return NextResponse.json({ products });
+    return NextResponse.json({ products: products || [] });
   } catch (error) {
     console.error('Error searching products:', error);
     return NextResponse.json(
