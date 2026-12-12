@@ -1,0 +1,11 @@
+﻿.env
+.env.*
+!.env.example
+*.pem
+*.key
+*secret*
+*credential*
+nexatech-erp/.env
+nexatech-erp/.env.*
+!nexatech-erp/.env.example
+*.db-journal
