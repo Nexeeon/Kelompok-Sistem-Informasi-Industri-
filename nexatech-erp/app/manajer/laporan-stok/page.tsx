@@ -74,6 +74,7 @@ export default function LaporanStokPage() {
 
   const totalStok = products.reduce((sum, p) => sum + p.stok, 0);
   const stokKritis = products.filter(p => p.stok <= p.stok_minimum).length;
+  const totalLokasiRak = new Set(products.map(p => p.lokasi_rak || 'Belum diatur')).size;
 
   return (
     <div className="flex">
@@ -107,7 +108,7 @@ export default function LaporanStokPage() {
           </div>
           <div className="card">
             <p className="text-sm text-nexatech-text-secondary mb-2">Lokasi Gudang</p>
-            <p className="text-3xl font-bold text-nexatech-text-primary">6 Rak</p>
+            <p className="text-3xl font-bold text-nexatech-text-primary">{totalLokasiRak} Rak</p>
           </div>
         </div>
 

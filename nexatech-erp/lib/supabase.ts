@@ -25,6 +25,7 @@ export interface User {
   email: string;
   password?: string;
   role: 'manajer' | 'admin' | 'sales' | 'gudang';
+  status?: 'active' | 'offline';
   created_at?: string;
 }
 
@@ -34,9 +35,34 @@ export interface Product {
   nama_produk: string;
   kategori: string;
   harga: number;
+  harga_beli?: number;
+  harga_jual?: number;
   stok: number;
   stok_minimum: number;
   lokasi_rak: string;
+}
+
+export interface RestockRequest {
+  id: number;
+  product_id: number;
+  qty_requested: number;
+  alasan: string | null;
+  status: 'Pending' | 'Diproses' | 'Selesai' | 'Ditolak';
+  requested_by: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface StockAdjustment {
+  id: number;
+  product_id: number;
+  jenis_penyesuaian: 'Stock Opname' | 'Barang Rusak' | 'Barang Hilang' | 'Koreksi Data' | 'Lainnya';
+  qty_sebelum: number;
+  qty_penyesuaian: number;
+  qty_sesudah: number;
+  keterangan: string | null;
+  user_id: number;
+  created_at?: string;
 }
 
 export interface Supplier {

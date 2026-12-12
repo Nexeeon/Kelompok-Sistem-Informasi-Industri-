@@ -5,6 +5,16 @@ import { useRouter } from 'next/navigation';
 import Sidebar from '@/components/Sidebar';
 import KPICard from '@/components/KPICard';
 import StatusBadge from '@/components/StatusBadge';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+} from 'recharts';
 
 interface User {
   id: number;
@@ -22,12 +32,19 @@ interface RestockOrder {
   status_pembayaran: string;
 }
 
+interface MonthlyPoint {
+  bulan: string;
+  penjualan: number;
+  pembelian: number;
+}
+
 interface DashboardData {
   totalPenjualanBulanIni: number;
   totalPesananSelesai: number;
   menungguVerifikasi: number;
   produkStokKritis: number;
   restockOrders: RestockOrder[];
+  monthlyChart: MonthlyPoint[];
 }
 
 export default function ManajerDashboard() {
@@ -98,9 +115,9 @@ export default function ManajerDashboard() {
   ];
 
   return (
-    <div className="flex">
+    <div className="flex min-h-screen bg-nexatech-secondary-bg">
       <Sidebar userName={user.nama} userRole={user.role} menuItems={menuItems} />
-      
+
       <div className="ml-64 flex-1 p-8">
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-nexatech-text-primary">
@@ -196,15 +213,28 @@ export default function ManajerDashboard() {
           )}
         </div>
 
-        {/* Grafik Placeholder */}
+        {/* Grafik Penjualan vs Pembelian Bulanan */}
         <div className="card">
           <h2 className="text-xl font-semibold text-nexatech-text-primary mb-6">
-            Rekap Penjualan & Stok Keluar Bulanan
+            Rekap Penjualan & Pembelian Bulanan (6 Bulan Terakhir)
           </h2>
-          <div className="h-64 bg-nexatech-secondary-bg rounded-lg flex items-center justify-center">
-            <p className="text-nexatech-text-muted">
-              Grafik visualisasi penjualan bulanan
-            </p>
+          <div className="h-72 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={data.monthlyChart || []}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
+                <XAxis dataKey="bulan" tick={{ fontSize: 12, fill: '#4B5563' }} />
+                <YAxis
+                  tick={{ fontSize: 11, fill: '#4B5563' }}
+                  tickFormatter={(v) => `Rp ${(Number(v) / 1000000).toFixed(0)}jt`}
+                />
+                <Tooltip
+                  formatter={(value: number) => `Rp ${Number(value).toLocaleString('id-ID')}`}
+                />
+                <Legend />
+                <Bar dataKey="penjualan" name="Penjualan" fill="#111827" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="pembelian" name="Pembelian (PO)" fill="#9CA3AF" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
           </div>
         </div>
       </div>

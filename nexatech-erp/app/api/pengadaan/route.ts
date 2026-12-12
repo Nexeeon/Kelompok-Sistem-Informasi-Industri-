@@ -12,23 +12,21 @@ export async function GET(request: NextRequest) {
       .from('restock_orders')
       .select(`
         *,
-        products (id, sku, nama_produk, kategori),
-        suppliers (id, nama_supplier, kontak),
+        products (id, sku, nama_produk, kategori, harga, harga_beli),
+        suppliers (id, nama_supplier, kontak, alamat),
         requested_user:users!restock_orders_requested_by_fkey (id, nama, role),
         approved_user:users!restock_orders_approved_by_fkey (id, nama, role)
       `);
 
-    // Filter by status pembayaran
     if (statusPembayaran) {
       query = query.eq('status_pembayaran', statusPembayaran);
     }
 
-    // Filter by status pengiriman
     if (statusPengiriman) {
       query = query.eq('status_pengiriman', statusPengiriman);
     }
 
-    const { data: orders, error } = await query.order('created_at', { ascending: false });
+    const { data: rawOrders, error } = await query.order('created_at', { ascending: false });
 
     if (error) {
       console.error('Error fetching restock orders:', error);
@@ -38,7 +36,16 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    return NextResponse.json({ orders });
+    // Include both nested objects and flat convenience fields for backwards compatibility
+    const orders = (rawOrders || []).map((o: any) => ({
+      ...o,
+      total_biaya: Number(o.total_biaya || 0),
+      harga_beli: o.qty > 0 ? Math.round(Number(o.total_biaya || 0) / o.qty) : 0,
+      nama_produk: o.products?.nama_produk || '-',
+      nama_supplier: o.suppliers?.nama_supplier || '-',
+    }));
+
+    return NextResponse.json({ success: true, orders });
   } catch (error) {
     console.error('Error in pengadaan API:', error);
     return NextResponse.json(
@@ -52,46 +59,81 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { 
-      no_po, 
-      product_id, 
-      supplier_id, 
-      qty, 
-      total_biaya, 
-      requested_by 
+    const {
+      no_po,
+      product_id,
+      supplier_id,
+      qty,
+      harga_beli,
+      total_biaya,
+      tanggal,
+      requested_by,
+      restock_request_id,
     } = body;
 
-    // Validation
-    if (!no_po || !product_id || !supplier_id || !qty || !total_biaya || !requested_by) {
+    const parsedQty = Number(qty);
+    const parsedTotal =
+      total_biaya !== undefined && Number(total_biaya) > 0
+        ? Number(total_biaya)
+        : parsedQty * Number(harga_beli || 0);
+
+    if (!product_id || !supplier_id || !parsedQty || parsedQty <= 0 || !parsedTotal || parsedTotal <= 0 || !requested_by) {
       return NextResponse.json(
-        { error: 'Field wajib tidak lengkap' },
+        { error: 'Pemasok, produk, jumlah (> 0), dan harga/total biaya wajib diisi' },
         { status: 400 }
       );
     }
 
-    // Insert restock order
+    // Auto-generate No. PO if not provided
+    let finalNoPo = no_po?.trim();
+    if (!finalNoPo) {
+      const now = tanggal ? new Date(tanggal) : new Date();
+      const year = now.getFullYear();
+      const month = String(now.getMonth() + 1).padStart(2, '0');
+      const prefix = `PO-${year}${month}-`;
+
+      const { data: lastPo } = await supabaseAdmin
+        .from('restock_orders')
+        .select('no_po')
+        .like('no_po', `${prefix}%`)
+        .order('no_po', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (lastPo?.no_po) {
+        const lastSeq = parseInt(lastPo.no_po.split('-')[2] || '0', 10) || 0;
+        finalNoPo = `${prefix}${String(lastSeq + 1).padStart(3, '0')}`;
+      } else {
+        finalNoPo = `${prefix}001`;
+      }
+    }
+
+    const insertPayload: Record<string, any> = {
+      no_po: finalNoPo,
+      product_id: Number(product_id),
+      supplier_id: Number(supplier_id),
+      qty: parsedQty,
+      total_biaya: parsedTotal,
+      status_pembayaran: 'Menunggu',
+      status_pengiriman: 'Menunggu Pembayaran',
+      requested_by: Number(requested_by),
+    };
+
+    if (tanggal) {
+      insertPayload.created_at = new Date(tanggal).toISOString();
+    }
+
     const { data: order, error } = await supabaseAdmin
       .from('restock_orders')
-      .insert([
-        {
-          no_po,
-          product_id,
-          supplier_id,
-          qty,
-          total_biaya,
-          status_pembayaran: 'Menunggu',
-          status_pengiriman: 'Menunggu Pembayaran',
-          requested_by,
-        },
-      ])
+      .insert([insertPayload])
       .select(`
         *,
-        products (nama_produk),
-        suppliers (nama_supplier)
+        products (id, sku, nama_produk),
+        suppliers (id, nama_supplier)
       `)
       .single();
 
-    if (error) {
+    if (error || !order) {
       console.error('Error creating restock order:', error);
       return NextResponse.json(
         { error: 'Gagal membuat PO. No. PO mungkin sudah ada.' },
@@ -99,7 +141,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    return NextResponse.json({ success: true, order });
+    // If linked to a restock request from Gudang, mark it as Diproses
+    if (restock_request_id) {
+      await supabaseAdmin
+        .from('restock_requests')
+        .update({
+          status: 'Diproses',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', Number(restock_request_id));
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: `Purchase Order ${finalNoPo} berhasil dibuat`,
+      order,
+    });
   } catch (error) {
     console.error('Error in create restock order:', error);
     return NextResponse.json(
@@ -122,7 +179,7 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    const updateData: any = {};
+    const updateData: Record<string, any> = {};
     if (status_pembayaran !== undefined) updateData.status_pembayaran = status_pembayaran;
     if (status_pengiriman !== undefined) updateData.status_pengiriman = status_pengiriman;
     if (approved_by !== undefined) updateData.approved_by = approved_by;
@@ -130,7 +187,7 @@ export async function PUT(request: NextRequest) {
     const { data: order, error } = await supabaseAdmin
       .from('restock_orders')
       .update(updateData)
-      .eq('id', id)
+      .eq('id', Number(id))
       .select(`
         *,
         products (nama_produk),
@@ -172,7 +229,7 @@ export async function DELETE(request: NextRequest) {
     const { error } = await supabaseAdmin
       .from('restock_orders')
       .delete()
-      .eq('id', id);
+      .eq('id', Number(id));
 
     if (error) {
       console.error('Error deleting restock order:', error);

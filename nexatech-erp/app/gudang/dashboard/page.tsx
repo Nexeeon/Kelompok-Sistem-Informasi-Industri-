@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Sidebar from '@/components/Sidebar';
 import KPICard from '@/components/KPICard';
@@ -15,6 +15,7 @@ interface User {
 interface PackingOrder {
   id: number;
   no_pesanan: string;
+  status: string;
   nama_produk: string;
   lokasi_rak: string;
   qty: number;
@@ -31,10 +32,42 @@ interface IncomingRestock {
 
 interface CriticalStock {
   id: number;
+  sku: string;
   nama_produk: string;
   stok: number;
   stok_minimum: number;
   kategori: string;
+}
+
+interface ProductOption {
+  id: number;
+  sku: string;
+  nama_produk: string;
+  kategori: string;
+  stok: number;
+  stok_minimum: number;
+  lokasi_rak: string;
+}
+
+interface RestockRequestItem {
+  id: number;
+  product_id: number;
+  qty_requested: number;
+  alasan: string | null;
+  status: string;
+  created_at: string;
+  products: {
+    id: number;
+    sku: string;
+    nama_produk: string;
+    kategori: string;
+    stok: number;
+    stok_minimum: number;
+  } | null;
+  users?: {
+    id: number;
+    nama: string;
+  } | null;
 }
 
 interface DashboardData {
@@ -45,13 +78,25 @@ interface DashboardData {
   packingOrders: PackingOrder[];
   incomingRestocks: IncomingRestock[];
   criticalStocks: CriticalStock[];
+  allProducts: ProductOption[];
+  restockRequests: RestockRequestItem[];
 }
 
 export default function GudangDashboard() {
   const router = useRouter();
+  const restockFormRef = useRef<HTMLDivElement>(null);
+
   const [user, setUser] = useState<User | null>(null);
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  // Restock request form states
+  const [selectedProductId, setSelectedProductId] = useState<string>('');
+  const [qtyRequested, setQtyRequested] = useState<string>('10');
+  const [prioritas, setPrioritas] = useState<'Normal' | 'Tinggi' | 'Kritis'>('Normal');
+  const [alasan, setAlasan] = useState<string>('');
+  const [submittingRestock, setSubmittingRestock] = useState(false);
 
   useEffect(() => {
     const userData = localStorage.getItem('user');
@@ -73,8 +118,8 @@ export default function GudangDashboard() {
   const fetchDashboardData = async () => {
     try {
       const response = await fetch('/api/gudang/dashboard');
-      const data = await response.json();
-      setData(data);
+      const result = await response.json();
+      setData(result);
     } catch (error) {
       console.error('Error fetching dashboard data:', error);
     } finally {
@@ -83,6 +128,7 @@ export default function GudangDashboard() {
   };
 
   const handleProcessPacking = async (orderId: number) => {
+    setFeedback(null);
     try {
       const response = await fetch('/api/gudang/process-packing', {
         method: 'POST',
@@ -90,16 +136,21 @@ export default function GudangDashboard() {
         body: JSON.stringify({ orderId, userId: user?.id }),
       });
 
+      const result = await response.json();
       if (response.ok) {
-        alert('Packing berhasil diproses dan stok telah diperbarui');
+        setFeedback({ type: 'success', message: result.message || 'Packing berhasil diproses dan stok telah diperbarui' });
         fetchDashboardData();
+      } else {
+        setFeedback({ type: 'error', message: result.error || 'Gagal memproses packing' });
       }
     } catch (error) {
       console.error('Error processing packing:', error);
+      setFeedback({ type: 'error', message: 'Terjadi kesalahan saat memproses packing' });
     }
   };
 
   const handleVerifyArrival = async (restockId: number, productId: number, qty: number) => {
+    setFeedback(null);
     try {
       const response = await fetch('/api/gudang/verify-arrival', {
         method: 'POST',
@@ -107,13 +158,75 @@ export default function GudangDashboard() {
         body: JSON.stringify({ restockId, productId, qty, userId: user?.id }),
       });
 
+      const result = await response.json();
       if (response.ok) {
-        alert('Kedatangan barang berhasil diverifikasi dan stok telah ditambahkan');
+        setFeedback({ type: 'success', message: result.message || 'Kedatangan barang berhasil diverifikasi dan stok telah ditambahkan' });
         fetchDashboardData();
+      } else {
+        setFeedback({ type: 'error', message: result.error || 'Gagal verifikasi kedatangan' });
       }
     } catch (error) {
       console.error('Error verifying arrival:', error);
+      setFeedback({ type: 'error', message: 'Terjadi kesalahan saat verifikasi barang masuk' });
     }
+  };
+
+  const handlePrefillRestock = (product: CriticalStock) => {
+    const suggestedQty = Math.max(product.stok_minimum * 2 - product.stok, 10);
+    setSelectedProductId(String(product.id));
+    setQtyRequested(String(suggestedQty));
+    setPrioritas(product.stok === 0 ? 'Kritis' : 'Tinggi');
+    setAlasan(`Stok saat ini ${product.stok} unit (minimum ${product.stok_minimum} unit)`);
+    restockFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const handleSubmitRestockRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    setFeedback(null);
+
+    if (!selectedProductId || Number(qtyRequested) <= 0) {
+      setFeedback({ type: 'error', message: 'Pilih produk dan masukkan jumlah permintaan yang valid' });
+      return;
+    }
+
+    setSubmittingRestock(true);
+    try {
+      const response = await fetch('/api/gudang/restock-requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          product_id: Number(selectedProductId),
+          qty_requested: Number(qtyRequested),
+          prioritas,
+          alasan,
+          requested_by: user.id,
+        }),
+      });
+
+      const result = await response.json();
+      if (response.ok) {
+        setFeedback({ type: 'success', message: result.message || 'Permintaan restock berhasil diajukan ke Admin' });
+        setSelectedProductId('');
+        setQtyRequested('10');
+        setPrioritas('Normal');
+        setAlasan('');
+        fetchDashboardData();
+      } else {
+        setFeedback({ type: 'error', message: result.error || 'Gagal mengajukan permintaan restock' });
+      }
+    } catch (error) {
+      console.error('Error submitting restock request:', error);
+      setFeedback({ type: 'error', message: 'Terjadi kesalahan server saat mengirim permintaan restock' });
+    } finally {
+      setSubmittingRestock(false);
+    }
+  };
+
+  const formatRequestStatusLabel = (status: string) => {
+    if (status === 'Pending') return 'Menunggu';
+    if (status === 'Diproses') return 'Diproses Admin';
+    return status;
   };
 
   if (loading || !user || !data) {
@@ -133,9 +246,9 @@ export default function GudangDashboard() {
   ];
 
   return (
-    <div className="flex">
+    <div className="flex min-h-screen bg-nexatech-secondary-bg">
       <Sidebar userName={user.nama} userRole={user.role} menuItems={menuItems} />
-      
+
       <div className="ml-64 flex-1 p-8">
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-nexatech-text-primary">
@@ -145,6 +258,21 @@ export default function GudangDashboard() {
             Selamat datang, {user.nama}
           </p>
         </div>
+
+        {feedback && (
+          <div
+            className={`mb-6 p-4 rounded-md border text-sm flex items-center justify-between ${
+              feedback.type === 'success'
+                ? 'bg-green-50 border-green-200 text-green-800'
+                : 'bg-red-50 border-red-200 text-red-800'
+            }`}
+          >
+            <span>{feedback.message}</span>
+            <button onClick={() => setFeedback(null)} className="ml-4 font-bold">
+              ×
+            </button>
+          </div>
+        )}
 
         {/* KPI Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
@@ -166,11 +294,161 @@ export default function GudangDashboard() {
           />
         </div>
 
+        {/* Form & Daftar Permintaan Pembelian / Restock Barang ke Admin */}
+        <div ref={restockFormRef} className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+          <div className="card lg:col-span-1">
+            <h2 className="text-xl font-semibold text-nexatech-text-primary mb-2">
+              Ajukan Permintaan Restock
+            </h2>
+            <p className="text-xs text-nexatech-text-muted mb-5">
+              Kirim permintaan pembelian barang ke Admin untuk produk yang menipis.
+            </p>
+
+            <form onSubmit={handleSubmitRestockRequest} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-nexatech-text-primary mb-1.5">
+                  Pilih Produk
+                </label>
+                <select
+                  value={selectedProductId}
+                  onChange={(e) => setSelectedProductId(e.target.value)}
+                  className="input-field bg-white text-sm"
+                  required
+                >
+                  <option value="">-- Pilih Produk --</option>
+                  {(data.allProducts || []).map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.sku} - {p.nama_produk} (Stok: {p.stok})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium text-nexatech-text-primary mb-1.5">
+                    Jumlah (Unit)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={qtyRequested}
+                    onChange={(e) => setQtyRequested(e.target.value)}
+                    className="input-field text-sm"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-nexatech-text-primary mb-1.5">
+                    Prioritas
+                  </label>
+                  <select
+                    value={prioritas}
+                    onChange={(e) => setPrioritas(e.target.value as 'Normal' | 'Tinggi' | 'Kritis')}
+                    className="input-field bg-white text-sm"
+                  >
+                    <option value="Normal">Normal</option>
+                    <option value="Tinggi">Tinggi</option>
+                    <option value="Kritis">Kritis</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-nexatech-text-primary mb-1.5">
+                  Catatan / Alasan
+                </label>
+                <textarea
+                  rows={3}
+                  value={alasan}
+                  onChange={(e) => setAlasan(e.target.value)}
+                  placeholder="Contoh: Stok tinggal 3 unit, permintaan pelanggan meningkat"
+                  className="input-field text-sm"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={submittingRestock}
+                className="btn-primary w-full text-sm"
+              >
+                {submittingRestock ? 'Mengirim...' : 'Kirim Permintaan ke Admin'}
+              </button>
+            </form>
+          </div>
+
+          <div className="card lg:col-span-2">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h2 className="text-xl font-semibold text-nexatech-text-primary">
+                  Status Permintaan Restock Saya
+                </h2>
+                <p className="text-xs text-nexatech-text-muted mt-1">
+                  Pantau progres permintaan pengadaan dari Admin hingga barang diterima
+                </p>
+              </div>
+              <span className="text-xs px-2.5 py-1 rounded bg-nexatech-secondary-bg border border-nexatech-border text-nexatech-text-secondary">
+                {data.restockRequests?.length || 0} pengajuan
+              </span>
+            </div>
+
+            {!data.restockRequests || data.restockRequests.length === 0 ? (
+              <p className="text-nexatech-text-muted text-center py-12">
+                Belum ada permintaan restock yang diajukan
+              </p>
+            ) : (
+              <div className="table-container max-h-96 overflow-y-auto">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Tanggal</th>
+                      <th>Produk</th>
+                      <th>Jumlah</th>
+                      <th>Catatan & Prioritas</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.restockRequests.map((req) => (
+                      <tr key={req.id}>
+                        <td className="whitespace-nowrap text-xs">
+                          {new Date(req.created_at).toLocaleDateString('id-ID')}
+                        </td>
+                        <td>
+                          <p className="font-medium text-nexatech-text-primary">
+                            {req.products?.nama_produk || '-'}
+                          </p>
+                          <p className="text-xs text-nexatech-text-muted font-mono">
+                            {req.products?.sku || '-'} (Stok: {req.products?.stok ?? 0})
+                          </p>
+                        </td>
+                        <td className="font-semibold whitespace-nowrap">{req.qty_requested} unit</td>
+                        <td className="text-xs max-w-xs">{req.alasan || '-'}</td>
+                        <td>
+                          <StatusBadge status={formatRequestStatusLabel(req.status)} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+
         {/* Tabel Antrean Picking & Packing */}
         <div className="card mb-8">
-          <h2 className="text-xl font-semibold text-nexatech-text-primary mb-6">
-            Antrean Picking & Packing
-          </h2>
+          <div className="flex items-center justify-between mb-6">
+            <h2 className="text-xl font-semibold text-nexatech-text-primary">
+              Antrean Picking & Packing
+            </h2>
+            <button
+              onClick={() => router.push('/gudang/packing')}
+              className="text-sm text-nexatech-text-primary hover:underline font-medium"
+            >
+              Lihat Semua Antrean →
+            </button>
+          </div>
 
           {data.packingOrders.length === 0 ? (
             <p className="text-nexatech-text-muted text-center py-8">
@@ -185,16 +463,20 @@ export default function GudangDashboard() {
                     <th>Nama Produk</th>
                     <th>Lokasi Rak / Bin</th>
                     <th>Qty</th>
+                    <th>Status</th>
                     <th>Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {data.packingOrders.map((order) => (
-                    <tr key={order.id}>
+                  {data.packingOrders.map((order, idx) => (
+                    <tr key={`${order.id}-${idx}`}>
                       <td className="font-medium">{order.no_pesanan}</td>
                       <td>{order.nama_produk}</td>
                       <td className="font-semibold">{order.lokasi_rak}</td>
                       <td>{order.qty} unit</td>
+                      <td>
+                        <StatusBadge status={order.status} />
+                      </td>
                       <td>
                         <button
                           onClick={() => handleProcessPacking(order.id)}
@@ -213,9 +495,17 @@ export default function GudangDashboard() {
 
         {/* Tabel Verifikasi Kedatangan Barang */}
         <div className="card mb-8">
-          <h2 className="text-xl font-semibold text-nexatech-text-primary mb-6">
-            Verifikasi Kedatangan Barang (Restock)
-          </h2>
+          <div className="flex items-center justify-between mb-6">
+            <h2 className="text-xl font-semibold text-nexatech-text-primary">
+              Verifikasi Kedatangan Barang (Restock)
+            </h2>
+            <button
+              onClick={() => router.push('/gudang/barang-masuk')}
+              className="text-sm text-nexatech-text-primary hover:underline font-medium"
+            >
+              Lihat Halaman Barang Masuk →
+            </button>
+          </div>
 
           {data.incomingRestocks.length === 0 ? (
             <p className="text-nexatech-text-muted text-center py-8">
@@ -297,10 +587,8 @@ export default function GudangDashboard() {
                       </td>
                       <td>
                         <button
-                          onClick={() =>
-                            alert('Permintaan restock telah dikirim ke Admin (simulasi)')
-                          }
-                          className="px-3 py-1.5 text-xs border border-nexatech-border rounded hover:bg-gray-50"
+                          onClick={() => handlePrefillRestock(product)}
+                          className="px-3 py-1.5 text-xs border border-nexatech-border rounded hover:bg-gray-50 font-medium"
                         >
                           Ajukan Restock ke Admin
                         </button>
