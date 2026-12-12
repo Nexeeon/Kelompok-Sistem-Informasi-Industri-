@@ -109,6 +109,7 @@ export default function SalesDashboard() {
 
   const menuItems = [
     { label: 'Dashboard', path: '/sales/dashboard' },
+    { label: '+ Buat Pesanan', path: '/sales/buat-pesanan' },
     { label: 'Pesanan Penjualan', path: '/sales/pesanan' },
     { label: 'Data Pelanggan', path: '/sales/pelanggan' },
     { label: 'Cek Ketersediaan Stok', path: '/sales/cek-stok' },
