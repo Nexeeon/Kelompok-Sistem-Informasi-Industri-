@@ -3,32 +3,59 @@ import { supabaseAdmin } from '@/lib/supabase';
 
 export async function GET() {
   try {
-    // Pending restock requests submitted by Gudang
-    const { data: gudangRequestsData } = await supabaseAdmin
-      .from('restock_requests')
-      .select(`
-        id,
-        product_id,
-        qty_requested,
-        alasan,
-        status,
-        created_at,
-        products (id, sku, nama_produk, kategori, stok, stok_minimum, harga, harga_beli),
-        users!restock_requests_requested_by_fkey (id, nama)
-      `)
-      .eq('status', 'Pending')
-      .order('created_at', { ascending: false });
+    const [
+      gudangReqRes,
+      allProductsRes,
+      menungguRes,
+      pengirimanRes,
+      purchaseOrdersRes,
+    ] = await Promise.all([
+      supabaseAdmin
+        .from('restock_requests')
+        .select(`
+          id,
+          product_id,
+          qty_requested,
+          alasan,
+          status,
+          created_at,
+          products (id, sku, nama_produk, kategori, stok, stok_minimum, harga, harga_beli),
+          users!restock_requests_requested_by_fkey (id, nama)
+        `)
+        .eq('status', 'Pending')
+        .order('created_at', { ascending: false }),
+      supabaseAdmin
+        .from('products')
+        .select('id, sku, nama_produk, kategori, stok, stok_minimum, harga, harga_beli')
+        .order('stok', { ascending: true }),
+      supabaseAdmin
+        .from('restock_orders')
+        .select('*', { count: 'exact', head: true })
+        .eq('status_pembayaran', 'Menunggu'),
+      supabaseAdmin
+        .from('restock_orders')
+        .select('*', { count: 'exact', head: true })
+        .eq('status_pengiriman', 'Dikirim'),
+      supabaseAdmin
+        .from('restock_orders')
+        .select(`
+          id,
+          no_po,
+          qty,
+          total_biaya,
+          status_pembayaran,
+          status_pengiriman,
+          suppliers (nama_supplier),
+          products (nama_produk)
+        `)
+        .order('created_at', { ascending: false })
+        .limit(10),
+    ]);
 
-    // Critical stock products
-    const { data: allProducts } = await supabaseAdmin
-      .from('products')
-      .select('id, sku, nama_produk, kategori, stok, stok_minimum, harga, harga_beli')
-      .order('stok', { ascending: true });
+    const allProducts = allProductsRes.data || [];
+    const criticalProducts = allProducts.filter((p) => p.stok <= p.stok_minimum);
 
-    const criticalProducts = (allProducts || []).filter((p) => p.stok <= p.stok_minimum);
-
-    // Combine / map for dashboard display
-    const restockRequests = (gudangRequestsData || []).map((req: any) => ({
+    const restockRequests = (gudangReqRes.data || []).map((req: any) => ({
       id: req.id,
       product_id: req.product_id,
       qty_requested: req.qty_requested,
@@ -44,39 +71,8 @@ export async function GET() {
       harga_beli: req.products?.harga_beli ?? Math.round(Number(req.products?.harga || 0) * 0.7),
     }));
 
-    // Orders waiting for manager approval
-    const { count: menungguPembayaran } = await supabaseAdmin
-      .from('restock_orders')
-      .select('*', { count: 'exact', head: true })
-      .eq('status_pembayaran', 'Menunggu');
-
-    // Orders in delivery
-    const { count: barangDalamPengiriman } = await supabaseAdmin
-      .from('restock_orders')
-      .select('*', { count: 'exact', head: true })
-      .eq('status_pengiriman', 'Dikirim');
-
-    // Total active products
-    const totalProdukAktif = (allProducts || []).length;
-
-    // Recent purchase orders
-    const { data: purchaseOrdersData } = await supabaseAdmin
-      .from('restock_orders')
-      .select(`
-        id,
-        no_po,
-        qty,
-        total_biaya,
-        status_pembayaran,
-        status_pengiriman,
-        suppliers (nama_supplier),
-        products (nama_produk)
-      `)
-      .order('created_at', { ascending: false })
-      .limit(10);
-
     const purchaseOrders =
-      purchaseOrdersData?.map((po: any) => ({
+      purchaseOrdersRes.data?.map((po: any) => ({
         id: po.id,
         no_po: po.no_po,
         qty: po.qty,
@@ -89,9 +85,9 @@ export async function GET() {
 
     return NextResponse.json({
       permintaanRestock: restockRequests.length,
-      menungguPembayaran: menungguPembayaran || 0,
-      barangDalamPengiriman: barangDalamPengiriman || 0,
-      totalProdukAktif,
+      menungguPembayaran: menungguRes.count || 0,
+      barangDalamPengiriman: pengirimanRes.count || 0,
+      totalProdukAktif: allProducts.length,
       restockRequests,
       criticalProducts,
       purchaseOrders,

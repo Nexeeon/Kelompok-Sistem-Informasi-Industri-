@@ -3,56 +3,59 @@ import { supabaseAdmin } from '@/lib/supabase';
 
 export async function GET() {
   try {
-    // Total penjualan bulan ini
     const now = new Date();
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
-    const { data: salesData } = await supabaseAdmin
-      .from('sales_orders')
-      .select('total_harga, tanggal, status')
-      .order('tanggal', { ascending: false });
+    const [
+      salesRes,
+      pendingVerifRes,
+      productsRes,
+      restockOrdersRes,
+      poDataRes,
+    ] = await Promise.all([
+      supabaseAdmin
+        .from('sales_orders')
+        .select('total_harga, tanggal, status')
+        .order('tanggal', { ascending: false }),
+      supabaseAdmin
+        .from('restock_orders')
+        .select('*', { count: 'exact', head: true })
+        .eq('status_pembayaran', 'Menunggu'),
+      supabaseAdmin.from('products').select('stok, stok_minimum'),
+      supabaseAdmin
+        .from('restock_orders')
+        .select(`
+          id,
+          no_po,
+          qty,
+          total_biaya,
+          status_pembayaran,
+          suppliers (nama_supplier),
+          products (nama_produk)
+        `)
+        .eq('status_pembayaran', 'Menunggu')
+        .order('created_at', { ascending: true }),
+      supabaseAdmin
+        .from('restock_orders')
+        .select('total_biaya, status_pembayaran, created_at'),
+    ]);
 
-    const activeSales = (salesData || []).filter((o) => o.status !== 'Dibatalkan');
+    const salesData = salesRes.data || [];
+    const activeSales = salesData.filter((o) => o.status !== 'Dibatalkan');
 
     const totalPenjualanBulanIni = activeSales
       .filter((o) => new Date(o.tanggal) >= startOfMonth)
       .reduce((sum, order) => sum + Number(order.total_harga), 0);
 
-    // Total pesanan selesai (Siap Dikirim / Selesai)
-    const completedOrders = (salesData || []).filter(
+    const completedOrders = salesData.filter(
       (o) => o.status === 'Selesai' || o.status === 'Siap Dikirim'
     ).length;
 
-    // Menunggu verifikasi
-    const { count: pendingVerification } = await supabaseAdmin
-      .from('restock_orders')
-      .select('*', { count: 'exact', head: true })
-      .eq('status_pembayaran', 'Menunggu');
-
-    // Produk stok kritis
-    const { data: products } = await supabaseAdmin
-      .from('products')
-      .select('stok, stok_minimum');
-
-    const criticalStock = products?.filter((p) => p.stok <= p.stok_minimum).length || 0;
-
-    // Restock orders pending approval dengan join
-    const { data: restockOrders } = await supabaseAdmin
-      .from('restock_orders')
-      .select(`
-        id,
-        no_po,
-        qty,
-        total_biaya,
-        status_pembayaran,
-        suppliers (nama_supplier),
-        products (nama_produk)
-      `)
-      .eq('status_pembayaran', 'Menunggu')
-      .order('created_at', { ascending: true });
+    const criticalStock =
+      productsRes.data?.filter((p) => p.stok <= p.stok_minimum).length || 0;
 
     const formattedOrders =
-      restockOrders?.map((order: any) => ({
+      restockOrdersRes.data?.map((order: any) => ({
         id: order.id,
         no_po: order.no_po,
         nama_supplier: order.suppliers?.nama_supplier || '-',
@@ -61,11 +64,6 @@ export async function GET() {
         total_biaya: Number(order.total_biaya || 0),
         status_pembayaran: order.status_pembayaran,
       })) || [];
-
-    // 6-month sales & purchase trend for dashboard chart
-    const { data: poData } = await supabaseAdmin
-      .from('restock_orders')
-      .select('total_biaya, status_pembayaran, created_at');
 
     const chartMap = new Map<
       string,
@@ -85,7 +83,7 @@ export async function GET() {
       if (bucket) bucket.penjualan += Number(o.total_harga || 0);
     }
 
-    for (const po of poData || []) {
+    for (const po of poDataRes.data || []) {
       if (po.status_pembayaran === 'Ditolak') continue;
       const d = new Date(po.created_at);
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -96,7 +94,7 @@ export async function GET() {
     return NextResponse.json({
       totalPenjualanBulanIni,
       totalPesananSelesai: completedOrders,
-      menungguVerifikasi: pendingVerification || 0,
+      menungguVerifikasi: pendingVerifRes.count || 0,
       produkStokKritis: criticalStock,
       restockOrders: formattedOrders,
       monthlyChart: Array.from(chartMap.values()),

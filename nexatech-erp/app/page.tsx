@@ -66,6 +66,11 @@ export default function LoginPage() {
       <div className="w-full max-w-md">
         {/* Logo & Header */}
         <div className="text-center mb-8">
+          <img
+            src="/img/logo.png"
+            alt="NEXATECH Logo"
+            className="w-28 h-28 mx-auto mb-3 object-contain"
+          />
           <h1 className="text-4xl font-bold text-nexatech-text-primary mb-2">
             NEXATECH
           </h1>
