@@ -130,7 +130,7 @@ export default function SalesDashboard() {
             </p>
           </div>
           <button
-            onClick={() => setShowCreateModal(true)}
+            onClick={() => router.push('/sales/buat-pesanan')}
             className="btn-primary"
           >
             + Buat Pesanan Penjualan
