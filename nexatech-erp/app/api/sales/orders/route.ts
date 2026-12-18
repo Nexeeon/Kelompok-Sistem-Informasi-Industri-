@@ -47,7 +47,7 @@ export async function GET(request: NextRequest) {
       query = query.eq('sales_id', parseInt(sales_id));
     }
 
-    const { data: orders, error } = await query;
+    const { data: orders, error } = await query.limit(100);
 
     if (error) {
       console.error('Error fetching sales orders:', error);

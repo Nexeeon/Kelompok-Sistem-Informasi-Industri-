@@ -31,7 +31,8 @@ export async function GET(request: NextRequest) {
           products (id, sku, nama_produk, kategori)
         )
       `)
-      .order('tanggal', { ascending: false });
+      .order('tanggal', { ascending: false })
+      .limit(200);
 
     if (error) {
       console.error('Error fetching sales report:', error);

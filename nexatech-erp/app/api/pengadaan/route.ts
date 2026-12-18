@@ -26,7 +26,9 @@ export async function GET(request: NextRequest) {
       query = query.eq('status_pengiriman', statusPengiriman);
     }
 
-    const { data: rawOrders, error } = await query.order('created_at', { ascending: false });
+    const { data: rawOrders, error } = await query
+      .order('created_at', { ascending: false })
+      .limit(100);
 
     if (error) {
       console.error('Error fetching restock orders:', error);
