@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-admin';
+import { requireActor } from '@/lib/api-auth';
 
 function parseReturnLog(log: any, supplierByPo: Map<string, string>) {
   const raw = String(log.keterangan || '');
@@ -27,7 +28,9 @@ function parseReturnLog(log: any, supplierByPo: Map<string, string>) {
 }
 
 // GET - List all goods return records
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const auth = await requireActor(request, ['gudang.retur', 'gudang.receiving']);
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const [logsRes, poRes] = await Promise.all([
       supabaseAdmin
@@ -82,6 +85,8 @@ export async function GET() {
 
 // POST - Submit a new goods return for damaged incoming items
 export async function POST(request: NextRequest) {
+  const auth = await requireActor(request, 'gudang.retur');
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const body = await request.json();
     const { no_po, product_id, qty_returned, alasan, user_id } = body;
@@ -134,6 +139,8 @@ export async function POST(request: NextRequest) {
 
 // PUT - Update return status (e.g., Selesai Diretur)
 export async function PUT(request: NextRequest) {
+  const auth = await requireActor(request, 'gudang.retur');
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const { id, status } = await request.json();
     if (!id || !status) {

@@ -6,27 +6,107 @@ export const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 );
 
-// Server-side Supabase client (dengan service role key untuk admin operations)
-export const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false
-    }
-  }
-);
+import type { BaseRole, PermissionKey } from '@/lib/permissions';
 
 // Types untuk TypeScript
 export interface User {
   id: number;
   nama: string;
   email: string;
+  username?: string | null;
   password?: string;
-  role: 'manajer' | 'admin' | 'sales' | 'gudang';
+  role: BaseRole;
+  job_title?: string | null;
+  permissions?: PermissionKey[] | null;
   status?: 'active' | 'offline';
+  is_active?: boolean;
+  created_by?: number | null;
   created_at?: string;
+  updated_at?: string;
+}
+
+export interface OrderFulfillmentProof {
+  id: number;
+  sales_order_id: number;
+  stage: 'PICKING' | 'PACKING';
+  photo_url: string;
+  file_path: string;
+  notes?: string | null;
+  is_latest: boolean;
+  uploaded_by?: number | null;
+  uploaded_by_name: string;
+  created_at: string;
+}
+
+export type InvoiceStatus =
+  | 'MENUNGGU_PEMBAYARAN'
+  | 'DIBAYAR_MENUNGGU_KONFIRMASI'
+  | 'REVISI_PEMBAYARAN'
+  | 'LUNAS'
+  | 'DITOLAK';
+
+export interface InvoiceItemSnapshot {
+  product_id: number;
+  sku?: string;
+  nama_produk: string;
+  qty: number;
+  unit_price: number;
+  subtotal: number;
+}
+
+export interface Invoice {
+  id: number;
+  invoice_number: string;
+  restock_order_id?: number | null;
+  restock_request_id?: number | null;
+  supplier_name: string;
+  items_snapshot: InvoiceItemSnapshot[];
+  total_amount: number;
+  due_date: string;
+  status: InvoiceStatus;
+  authorized_by?: number | null;
+  authorized_by_name?: string | null;
+  authorized_at?: string | null;
+  manager_notes?: string | null;
+  payment_method?: string | null;
+  paid_amount?: number | null;
+  paid_at?: string | null;
+  payment_reference?: string | null;
+  payment_proof_url?: string | null;
+  payment_proof_path?: string | null;
+  paid_by?: number | null;
+  paid_by_name?: string | null;
+  confirmed_by?: number | null;
+  confirmed_by_name?: string | null;
+  confirmed_at?: string | null;
+  revision_reason?: string | null;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface AppNotification {
+  id: number;
+  target_role: BaseRole;
+  target_account_id?: number | null;
+  title: string;
+  message: string;
+  reference_type?: string | null;
+  reference_id?: string | null;
+  is_read: boolean;
+  read_by?: number[];
+  created_at: string;
+}
+
+export interface AuditLog {
+  id: number;
+  actor_id?: number | null;
+  actor_name: string;
+  actor_role: string;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  metadata?: Record<string, any>;
+  created_at: string;
 }
 
 export interface Product {
@@ -47,7 +127,9 @@ export interface RestockRequest {
   product_id: number;
   qty_requested: number;
   alasan: string | null;
-  status: 'Pending' | 'Diproses' | 'Selesai' | 'Ditolak';
+  status: 'Pending' | 'Diproses' | 'SIAP_DITERIMA_GUDANG' | 'Selesai' | 'Ditolak';
+  latest_invoice_id?: number | null;
+  rejection_reason?: string | null;
   requested_by: number;
   created_at?: string;
   updated_at?: string;

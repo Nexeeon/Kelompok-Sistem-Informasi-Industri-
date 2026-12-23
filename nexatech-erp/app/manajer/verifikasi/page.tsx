@@ -2,14 +2,13 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Sidebar from '@/components/Sidebar';
+import AppShell from '@/components/AppShell';
 import StatusBadge from '@/components/StatusBadge';
-
-interface User {
-  id: number;
-  nama: string;
-  role: string;
-}
+import ManagerAuthorizeModal, {
+  AuthorizeOrderTarget,
+} from '@/components/ManagerAuthorizeModal';
+import { useAuthSession } from '@/lib/useAuthSession';
+import { hasPermission } from '@/lib/permissions';
 
 interface RestockOrder {
   id: number;
@@ -20,34 +19,28 @@ interface RestockOrder {
   total_biaya: number;
   status_pembayaran: string;
   status_pengiriman: string;
+  latest_invoice?: {
+    id: number;
+    invoice_number: string;
+    status: string;
+  } | null;
 }
 
 export default function VerifikasiPage() {
   const router = useRouter();
-  const [user, setUser] = useState<User | null>(null);
+  const { user } = useAuthSession();
   const [orders, setOrders] = useState<RestockOrder[]>([]);
   const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const userData = localStorage.getItem('user');
-    if (!userData) {
-      router.push('/');
-      return;
-    }
-
-    const parsedUser = JSON.parse(userData);
-    if (parsedUser.role !== 'manajer') {
-      router.push('/');
-      return;
-    }
-
-    setUser(parsedUser);
-    fetchOrders();
-  }, [router]);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [modalState, setModalState] = useState<{
+    order: AuthorizeOrderTarget;
+    mode: 'authorize' | 'reject';
+  } | null>(null);
 
   const fetchOrders = async () => {
+    setLoading(true);
     try {
-      const response = await fetch('/api/pengadaan');
+      const response = await fetch('/api/pengadaan', { cache: 'no-store' });
       const data = await response.json();
       setOrders(data.orders || []);
     } catch (error) {
@@ -57,24 +50,15 @@ export default function VerifikasiPage() {
     }
   };
 
-  const handleVerifikasi = async (orderId: number, action: 'approve' | 'reject') => {
-    try {
-      const response = await fetch('/api/manajer/verifikasi', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderId, action, userId: user?.id }),
-      });
-
-      if (response.ok) {
-        alert(action === 'approve' ? 'PO berhasil diverifikasi dan dibayar!' : 'PO ditolak');
-        fetchOrders();
-      }
-    } catch (error) {
-      console.error('Error processing verification:', error);
+  useEffect(() => {
+    if (user && hasPermission(user, 'approval.restock')) {
+      fetchOrders();
+    } else if (user) {
+      setLoading(false);
     }
-  };
+  }, [user]);
 
-  if (loading || !user) {
+  if (!user) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <p className="text-nexatech-text-muted">Memuat...</p>
@@ -82,121 +66,169 @@ export default function VerifikasiPage() {
     );
   }
 
-  const menuItems = [
-    { label: 'Dashboard', path: '/manajer/dashboard' },
-    { label: 'Verifikasi & Pembayaran', path: '/manajer/verifikasi' },
-    { label: 'Laporan Penjualan', path: '/manajer/laporan-penjualan' },
-    { label: 'Laporan Stok & Gudang', path: '/manajer/laporan-stok' },
-    { label: 'Rekap Bulanan', path: '/manajer/rekap-bulanan' },
-  ];
+  const awaitingAuthCount = orders.filter(
+    (o) => o.status_pembayaran === 'Menunggu' && !o.latest_invoice
+  ).length;
+  const invoicedWaitingCount = orders.filter(
+    (o) => o.status_pembayaran === 'Menunggu' && Boolean(o.latest_invoice)
+  ).length;
+  const settledCount = orders.filter((o) => o.status_pembayaran === 'Lunas').length;
 
   return (
-    <div className="flex">
-      <Sidebar userName={user.nama} userRole={user.role} menuItems={menuItems} />
-      
-      <div className="ml-64 flex-1 p-8">
-        <div className="mb-8">
+    <AppShell user={user} requiredAny={['approval.restock']}>
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
+        <div>
           <h1 className="text-3xl font-bold text-nexatech-text-primary">
-            Verifikasi & Pembayaran
+            Otorisasi Pengadaan &amp; Penerbitan Invoice
           </h1>
           <p className="text-nexatech-text-secondary mt-2">
-            Kelola persetujuan dan pembayaran Purchase Order
+            Verifikasi ulang kredensial Manajer untuk menerbitkan Invoice resmi ke Admin
           </p>
         </div>
-
-        {/* Summary Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-          <div className="card">
-            <p className="text-sm text-nexatech-text-secondary mb-2">Menunggu Verifikasi</p>
-            <p className="text-3xl font-bold text-nexatech-text-primary">
-              {orders.filter(o => o.status_pembayaran === 'Menunggu').length}
-            </p>
-          </div>
-          <div className="card">
-            <p className="text-sm text-nexatech-text-secondary mb-2">Sudah Diverifikasi</p>
-            <p className="text-3xl font-bold text-nexatech-text-primary">
-              {orders.filter(o => o.status_pembayaran === 'Lunas').length}
-            </p>
-          </div>
-          <div className="card">
-            <p className="text-sm text-nexatech-text-secondary mb-2">Ditolak</p>
-            <p className="text-3xl font-bold text-nexatech-text-primary">
-              {orders.filter(o => o.status_pembayaran === 'Ditolak').length}
-            </p>
-          </div>
-        </div>
-
-        {/* All Orders Table */}
-        <div className="card">
-          <h2 className="text-xl font-semibold text-nexatech-text-primary mb-6">
-            Semua Purchase Order
-          </h2>
-
-          {orders.length === 0 ? (
-            <p className="text-nexatech-text-muted text-center py-8">
-              Tidak ada purchase order
-            </p>
-          ) : (
-            <div className="table-container">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>No. PO</th>
-                    <th>Pemasok</th>
-                    <th>Barang</th>
-                    <th>Qty</th>
-                    <th>Total Tagihan</th>
-                    <th>Status Pembayaran</th>
-                    <th>Status Pengiriman</th>
-                    <th>Aksi</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {orders.map((order) => (
-                    <tr key={order.id}>
-                      <td className="font-medium">{order.no_po}</td>
-                      <td>{order.nama_supplier}</td>
-                      <td>{order.nama_produk}</td>
-                      <td>{order.qty} unit</td>
-                      <td className="font-semibold">
-                        Rp {order.total_biaya.toLocaleString('id-ID')}
-                      </td>
-                      <td>
-                        <StatusBadge status={order.status_pembayaran} />
-                      </td>
-                      <td>
-                        <StatusBadge status={order.status_pengiriman} />
-                      </td>
-                      <td>
-                        {order.status_pembayaran === 'Menunggu' ? (
-                          <div className="flex gap-2">
-                            <button
-                              onClick={() => handleVerifikasi(order.id, 'approve')}
-                              className="px-3 py-1.5 text-xs bg-nexatech-button-primary text-white rounded hover:bg-nexatech-button-hover"
-                            >
-                              Verifikasi & Bayar
-                            </button>
-                            <button
-                              onClick={() => handleVerifikasi(order.id, 'reject')}
-                              className="px-3 py-1.5 text-xs border border-nexatech-border rounded hover:bg-gray-50"
-                            >
-                              Tolak
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="text-sm text-nexatech-text-muted">
-                            {order.status_pembayaran === 'Lunas' ? 'Selesai' : 'Ditolak'}
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+        <div className="flex gap-3">
+          <button onClick={fetchOrders} className="btn-secondary">
+            Refresh Data
+          </button>
+          <button
+            onClick={() => router.push('/manajer/invoice')}
+            className="btn-primary"
+          >
+            Buka Menu Invoice &amp; Konfirmasi Lunas
+          </button>
         </div>
       </div>
-    </div>
+
+      {feedback && (
+        <div
+          className={`mb-6 p-4 rounded-md border text-sm flex items-center justify-between ${
+            feedback.type === 'success'
+              ? 'bg-neutral-50 border-neutral-900 text-neutral-900'
+              : 'bg-red-50 border-red-200 text-red-800'
+          }`}
+        >
+          <span>{feedback.message}</span>
+          <button onClick={() => setFeedback(null)} className="ml-4 font-bold">
+            ×
+          </button>
+        </div>
+      )}
+
+      {/* Summary Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+        <div className="card">
+          <p className="text-sm text-nexatech-text-secondary mb-2">Menunggu Otorisasi Manajer</p>
+          <p className="text-3xl font-bold text-nexatech-text-primary">{awaitingAuthCount}</p>
+        </div>
+        <div className="card">
+          <p className="text-sm text-nexatech-text-secondary mb-2">Invoice Terbit (Proses Admin)</p>
+          <p className="text-3xl font-bold text-nexatech-text-primary">{invoicedWaitingCount}</p>
+        </div>
+        <div className="card">
+          <p className="text-sm text-nexatech-text-secondary mb-2">Lunas &amp; Terotorisasi</p>
+          <p className="text-3xl font-bold text-nexatech-text-primary">{settledCount}</p>
+        </div>
+      </div>
+
+      {/* All Orders Table */}
+      <div className="card">
+        <h2 className="text-xl font-semibold text-nexatech-text-primary mb-6">
+          Daftar Purchase Order Pengadaan
+        </h2>
+
+        {loading ? (
+          <p className="text-nexatech-text-muted text-center py-8">Memuat data...</p>
+        ) : orders.length === 0 ? (
+          <p className="text-nexatech-text-muted text-center py-8">
+            Tidak ada purchase order
+          </p>
+        ) : (
+          <div className="table-container">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>No. PO</th>
+                  <th>Pemasok</th>
+                  <th>Barang</th>
+                  <th>Qty</th>
+                  <th>Total Tagihan</th>
+                  <th>Status Pembayaran / Invoice</th>
+                  <th>Status Pengiriman</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {orders.map((order) => (
+                  <tr key={order.id}>
+                    <td className="font-medium whitespace-nowrap">{order.no_po}</td>
+                    <td>{order.nama_supplier}</td>
+                    <td>{order.nama_produk}</td>
+                    <td>{order.qty} unit</td>
+                    <td className="font-semibold whitespace-nowrap">
+                      Rp {order.total_biaya.toLocaleString('id-ID')}
+                    </td>
+                    <td>
+                      {order.latest_invoice ? (
+                        <div className="space-y-1">
+                          <StatusBadge status={order.latest_invoice.status} />
+                          <p className="text-[11px] font-mono text-nexatech-text-muted">
+                            {order.latest_invoice.invoice_number}
+                          </p>
+                        </div>
+                      ) : (
+                        <StatusBadge status={order.status_pembayaran} />
+                      )}
+                    </td>
+                    <td>
+                      <StatusBadge status={order.status_pengiriman} />
+                    </td>
+                    <td>
+                      {order.status_pembayaran === 'Menunggu' && !order.latest_invoice ? (
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            onClick={() => setModalState({ order, mode: 'authorize' })}
+                            className="px-3 py-1.5 text-xs bg-nexatech-button-primary text-white rounded hover:bg-nexatech-button-hover whitespace-nowrap"
+                          >
+                            Setujui &amp; Terbitkan Invoice
+                          </button>
+                          <button
+                            onClick={() => setModalState({ order, mode: 'reject' })}
+                            className="px-3 py-1.5 text-xs border border-nexatech-border rounded hover:bg-gray-50"
+                          >
+                            Tolak
+                          </button>
+                        </div>
+                      ) : order.latest_invoice ? (
+                        <button
+                          onClick={() => router.push('/manajer/invoice')}
+                          className="px-3 py-1.5 text-xs border border-neutral-900 text-neutral-900 rounded hover:bg-neutral-100 whitespace-nowrap"
+                        >
+                          Lihat Invoice
+                        </button>
+                      ) : (
+                        <span className="text-sm text-nexatech-text-muted">
+                          {order.status_pembayaran === 'Lunas' ? 'Selesai' : 'Ditolak'}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <ManagerAuthorizeModal
+        order={modalState?.order || null}
+        mode={modalState?.mode || 'authorize'}
+        managerName={user.nama}
+        onClose={() => setModalState(null)}
+        onSuccess={(msg) => {
+          setModalState(null);
+          setFeedback({ type: 'success', message: msg });
+          fetchOrders();
+        }}
+      />
+    </AppShell>
   );
 }

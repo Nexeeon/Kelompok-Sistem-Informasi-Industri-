@@ -1,8 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-admin';
+import { createAppNotifications, requireActor } from '@/lib/api-auth';
 
 // GET - List all restock requests
 export async function GET(request: NextRequest) {
+  const auth = await requireActor(request, [
+    'gudang.restock_request',
+    'admin.pengadaan',
+    'approval.restock',
+  ]);
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const status = request.nextUrl.searchParams.get('status');
 
@@ -64,6 +71,8 @@ export async function GET(request: NextRequest) {
 
 // POST - Create a new restock request from Gudang
 export async function POST(request: NextRequest) {
+  const auth = await requireActor(request, 'gudang.restock_request');
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const body = await request.json();
     const { product_id, qty_requested, alasan, prioritas, requested_by } = body;
@@ -117,6 +126,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    await createAppNotifications([
+      {
+        targetRole: 'admin',
+        title: 'Permintaan Restock Baru dari Gudang',
+        message: `${auth.actor.nama} mengajukan restock ${(created as any).products?.nama_produk || 'produk'} (${qty_requested} unit).`,
+        referenceType: 'restock_request',
+        referenceId: created.id,
+      },
+    ]);
+
     return NextResponse.json({
       success: true,
       message: 'Permintaan restock berhasil dikirim ke Admin',
@@ -133,6 +152,9 @@ export async function POST(request: NextRequest) {
 
 // PUT - Update restock request status (e.g., by Admin)
 export async function PUT(request: NextRequest) {
+  const auth = await requireActor(request, ['admin.pengadaan', 'approval.restock']);
+  if ('errorResponse' in auth) return auth.errorResponse;
+
   try {
     const body = await request.json();
     const { id, status } = body;
@@ -144,7 +166,7 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    const allowedStatuses = ['Pending', 'Diproses', 'Selesai', 'Ditolak'];
+    const allowedStatuses = ['Pending', 'Diproses', 'SIAP_DITERIMA_GUDANG', 'Selesai', 'Ditolak'];
     if (!allowedStatuses.includes(status)) {
       return NextResponse.json(
         { error: 'Status tidak valid' },

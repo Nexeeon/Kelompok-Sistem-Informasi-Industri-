@@ -1,9 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-admin';
+import { createAppNotifications, recordAuditLog, requireActor } from '@/lib/api-auth';
 
 export async function POST(request: NextRequest) {
   try {
-    const { orderId, userId, action = 'complete' } = await request.json();
+    const { orderId, action = 'complete' } = await request.json();
+
+    const requiredPerms =
+      action === 'start'
+        ? (['gudang.picking', 'gudang.packing'] as const)
+        : (['gudang.packing'] as const);
+
+    const auth = await requireActor(request, [...requiredPerms]);
+    if ('errorResponse' in auth) return auth.errorResponse;
+    const { actor } = auth;
 
     if (!orderId) {
       return NextResponse.json(
@@ -26,11 +36,41 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Action: Start packing ('Menunggu Gudang' -> 'Diproses Gudang')
+    // Fetch latest proofs for sequential validation
+    const { data: latestProofs, error: proofErr } = await supabaseAdmin
+      .from('order_fulfillment_proofs')
+      .select('id, stage')
+      .eq('sales_order_id', orderId)
+      .eq('is_latest', true);
+
+    if (proofErr && (proofErr.code === '42P01' || proofErr.message?.includes('does not exist'))) {
+      return NextResponse.json(
+        {
+          error:
+            'Tabel bukti foto belum tersedia di Supabase. Jalankan migrasi supabase/migrations/20261223_revisi_dosen.sql terlebih dahulu.',
+        },
+        { status: 400 }
+      );
+    }
+
+    const hasPickingProof = (latestProofs || []).some((p: any) => p.stage === 'PICKING');
+    const hasPackingProof = (latestProofs || []).some((p: any) => p.stage === 'PACKING');
+
+    // Action: 'start' (Selesai Picking -> Masuk Tahap Packing / 'Diproses Gudang')
     if (action === 'start') {
       if (order.status !== 'Menunggu Gudang') {
         return NextResponse.json(
-          { error: `Pesanan berstatus "${order.status}", tidak dapat dimulai packing` },
+          { error: `Pesanan berstatus "${order.status}", tidak dapat diproses tahap picking` },
+          { status: 400 }
+        );
+      }
+
+      if (!hasPickingProof) {
+        return NextResponse.json(
+          {
+            error:
+              'Wajib mengunggah minimal 1 foto bukti PICKING terlebih dahulu sebelum melanjutkan ke tahap Packing.',
+          },
           { status: 400 }
         );
       }
@@ -42,10 +82,20 @@ export async function POST(request: NextRequest) {
 
       if (updateErr) throw updateErr;
 
+      await recordAuditLog({
+        actorId: actor.id,
+        actorName: actor.nama,
+        actorRole: actor.role,
+        action: 'ORDER_PICKING_COMPLETED',
+        entityType: 'sales_order',
+        entityId: orderId,
+        metadata: { no_pesanan: order.no_pesanan },
+      });
+
       return NextResponse.json({
         success: true,
         status: 'Diproses Gudang',
-        message: `Pesanan ${order.no_pesanan} sedang diproses gudang`,
+        message: `Picking pesanan ${order.no_pesanan} selesai. Silakan lanjutkan proses Packing & unggah foto bukti packing.`,
       });
     }
 
@@ -76,6 +126,26 @@ export async function POST(request: NextRequest) {
     if (!['Menunggu Gudang', 'Diproses Gudang'].includes(order.status)) {
       return NextResponse.json(
         { error: `Pesanan ${order.no_pesanan} sudah berstatus "${order.status}"` },
+        { status: 400 }
+      );
+    }
+
+    if (!hasPickingProof) {
+      return NextResponse.json(
+        {
+          error:
+            'Wajib mengunggah foto bukti PICKING terlebih dahulu sebelum menyelesaikan Packing.',
+        },
+        { status: 400 }
+      );
+    }
+
+    if (!hasPackingProof) {
+      return NextResponse.json(
+        {
+          error:
+            'Wajib mengunggah minimal 1 foto bukti PACKING terlebih dahulu sebelum mengubah status menjadi Siap Dikirim.',
+        },
         { status: 400 }
       );
     }
@@ -133,15 +203,13 @@ export async function POST(request: NextRequest) {
           .eq('id', item.product_id);
       }
 
-      if (userId) {
-        await supabaseAdmin.from('stock_logs').insert({
-          product_id: item.product_id,
-          jenis_transaksi: 'Keluar',
-          jumlah: item.qty,
-          keterangan: `Packing pesanan ${order.no_pesanan}`,
-          user_id: userId,
-        });
-      }
+      await supabaseAdmin.from('stock_logs').insert({
+        product_id: item.product_id,
+        jenis_transaksi: 'Keluar',
+        jumlah: item.qty,
+        keterangan: `Packing pesanan ${order.no_pesanan}`,
+        user_id: actor.id,
+      });
     }
 
     // Update order status to Siap Dikirim
@@ -151,6 +219,33 @@ export async function POST(request: NextRequest) {
       .eq('id', orderId);
 
     if (statusErr) throw statusErr;
+
+    await createAppNotifications([
+      {
+        targetRole: 'sales',
+        title: `Pesanan Siap Dikirim: ${order.no_pesanan}`,
+        message: `Packing pesanan ${order.no_pesanan} telah selesai dengan bukti foto oleh ${actor.nama}.`,
+        referenceType: 'sales_order',
+        referenceId: order.id,
+      },
+      {
+        targetRole: 'admin',
+        title: `Pesanan Siap Dikirim: ${order.no_pesanan}`,
+        message: `Packing pesanan ${order.no_pesanan} telah selesai dengan bukti foto oleh ${actor.nama}.`,
+        referenceType: 'sales_order',
+        referenceId: order.id,
+      },
+    ]);
+
+    await recordAuditLog({
+      actorId: actor.id,
+      actorName: actor.nama,
+      actorRole: actor.role,
+      action: 'ORDER_PACKING_COMPLETED',
+      entityType: 'sales_order',
+      entityId: orderId,
+      metadata: { no_pesanan: order.no_pesanan },
+    });
 
     return NextResponse.json({
       success: true,

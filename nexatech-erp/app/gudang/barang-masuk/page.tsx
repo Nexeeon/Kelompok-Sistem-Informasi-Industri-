@@ -1,15 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import Sidebar from '@/components/Sidebar';
+import AppShell from '@/components/AppShell';
 import StatusBadge from '@/components/StatusBadge';
-
-interface User {
-  id: number;
-  nama: string;
-  role: string;
-}
+import { useAuthSession } from '@/lib/useAuthSession';
+import { hasAnyPermission, hasPermission } from '@/lib/permissions';
 
 interface PurchaseOrder {
   id: number;
@@ -49,8 +44,7 @@ interface ReturnRecord {
 }
 
 export default function BarangMasukPage() {
-  const router = useRouter();
-  const [user, setUser] = useState<User | null>(null);
+  const { user } = useAuthSession();
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
   const [returns, setReturns] = useState<ReturnRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -67,21 +61,15 @@ export default function BarangMasukPage() {
   const [returnReason, setReturnReason] = useState<string>('');
 
   useEffect(() => {
-    const userData = localStorage.getItem('user');
-    if (!userData) {
-      router.push('/');
-      return;
+    if (user && hasAnyPermission(user, ['gudang.receiving', 'gudang.retur'])) {
+      fetchPurchaseOrders();
+      if (!hasPermission(user, 'gudang.receiving') && hasPermission(user, 'gudang.retur')) {
+        setActiveTab('returns');
+      }
+    } else if (user) {
+      setLoading(false);
     }
-
-    const parsedUser = JSON.parse(userData);
-    if (parsedUser.role !== 'gudang') {
-      router.push('/');
-      return;
-    }
-
-    setUser(parsedUser);
-    fetchPurchaseOrders();
-  }, [router]);
+  }, [user]);
 
   const fetchPurchaseOrders = async () => {
     setLoading(true);
@@ -227,13 +215,8 @@ export default function BarangMasukPage() {
     );
   }
 
-  const menuItems = [
-    { label: 'Dashboard', path: '/gudang/dashboard' },
-    { label: 'Antrean Packing', path: '/gudang/packing' },
-    { label: 'Verifikasi Barang Masuk', path: '/gudang/barang-masuk' },
-    { label: 'Data Stok & Lokasi Rak', path: '/gudang/stok' },
-    { label: 'Penyesuaian Stok', path: '/gudang/penyesuaian' },
-  ];
+  const canReceive = hasPermission(user, 'gudang.receiving');
+  const canReturn = hasPermission(user, 'gudang.retur');
 
   const readyOrders = orders.filter(
     (o) => o.status_pembayaran === 'Lunas' && o.status_pengiriman === 'Dikirim'
@@ -251,11 +234,8 @@ export default function BarangMasukPage() {
       : orders;
 
   return (
-    <div className="flex min-h-screen bg-nexatech-secondary-bg">
-      <Sidebar userName={user.nama} userRole={user.role} menuItems={menuItems} />
-
-      <div className="ml-64 flex-1 p-8">
-        <div className="mb-8 flex items-center justify-between">
+    <AppShell user={user} requiredAny={['gudang.receiving', 'gudang.retur']}>
+      <div className="mb-8 flex items-center justify-between">
           <div>
             <h1 className="text-3xl font-bold text-nexatech-text-primary">
               Verifikasi Barang Masuk
@@ -436,28 +416,34 @@ export default function BarangMasukPage() {
                       <td>
                         {po.status_pembayaran === 'Lunas' && po.status_pengiriman === 'Dikirim' ? (
                           <div className="flex flex-wrap gap-2">
-                            <button
-                              onClick={() => openVerifyModal(po)}
-                              className="px-3 py-1.5 text-xs bg-nexatech-button-primary text-white rounded hover:bg-nexatech-button-hover"
-                            >
-                              Verifikasi Penerimaan
-                            </button>
-                            <button
-                              onClick={() => openReturnModal(po)}
-                              className="px-3 py-1.5 text-xs border border-nexatech-border rounded hover:bg-gray-50 font-medium"
-                            >
-                              Ajukan Return
-                            </button>
+                            {canReceive && (
+                              <button
+                                onClick={() => openVerifyModal(po)}
+                                className="px-3 py-1.5 text-xs bg-nexatech-button-primary text-white rounded hover:bg-nexatech-button-hover"
+                              >
+                                Verifikasi Penerimaan
+                              </button>
+                            )}
+                            {canReturn && (
+                              <button
+                                onClick={() => openReturnModal(po)}
+                                className="px-3 py-1.5 text-xs border border-nexatech-border rounded hover:bg-gray-50 font-medium"
+                              >
+                                Ajukan Return
+                              </button>
+                            )}
                           </div>
                         ) : po.status_pengiriman === 'Tiba di Gudang' ? (
                           <div className="flex items-center gap-2">
                             <span className="text-xs text-nexatech-text-muted">Terverifikasi</span>
-                            <button
-                              onClick={() => openReturnModal(po)}
-                              className="px-2.5 py-1 text-xs border border-nexatech-border rounded hover:bg-gray-50"
-                            >
-                              Ajukan Return
-                            </button>
+                            {canReturn && (
+                              <button
+                                onClick={() => openReturnModal(po)}
+                                className="px-2.5 py-1 text-xs border border-nexatech-border rounded hover:bg-gray-50"
+                              >
+                                Ajukan Return
+                              </button>
+                            )}
                           </div>
                         ) : (
                           <span className="text-xs text-nexatech-text-muted">Menunggu Pembayaran</span>
@@ -643,7 +629,6 @@ export default function BarangMasukPage() {
             </div>
           </div>
         )}
-      </div>
-    </div>
+    </AppShell>
   );
 }

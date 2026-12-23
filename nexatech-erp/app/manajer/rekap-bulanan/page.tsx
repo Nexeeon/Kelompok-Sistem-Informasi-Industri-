@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import Sidebar from '@/components/Sidebar';
+import AppShell from '@/components/AppShell';
 import StatusBadge from '@/components/StatusBadge';
+import { useAuthSession } from '@/lib/useAuthSession';
+import { hasPermission } from '@/lib/permissions';
 import {
   ResponsiveContainer,
   BarChart,
@@ -14,12 +15,6 @@ import {
   Tooltip,
   Legend,
 } from 'recharts';
-
-interface User {
-  id: number;
-  nama: string;
-  role: string;
-}
 
 interface MonthlyComparisonRow {
   monthKey: string;
@@ -53,8 +48,7 @@ interface PurchaseDetailRow {
 }
 
 export default function RekapBulananPage() {
-  const router = useRouter();
-  const [user, setUser] = useState<User | null>(null);
+  const { user } = useAuthSession();
   const [selectedMonth, setSelectedMonth] = useState(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -81,20 +75,12 @@ export default function RekapBulananPage() {
   const [purchaseDetails, setPurchaseDetails] = useState<PurchaseDetailRow[]>([]);
 
   useEffect(() => {
-    const userData = localStorage.getItem('user');
-    if (!userData) {
-      router.push('/');
-      return;
+    if (user && hasPermission(user, 'laporan.view')) {
+      fetchRekap(selectedMonth);
+    } else if (user) {
+      setLoading(false);
     }
-
-    const parsedUser = JSON.parse(userData);
-    if (parsedUser.role !== 'manajer') {
-      router.push('/');
-      return;
-    }
-
-    setUser(parsedUser);
-  }, [router]);
+  }, [user, selectedMonth]);
 
   const fetchRekap = async (monthStr: string) => {
     setLoading(true);
@@ -113,12 +99,6 @@ export default function RekapBulananPage() {
       setLoading(false);
     }
   };
-
-  useEffect(() => {
-    if (user) {
-      fetchRekap(selectedMonth);
-    }
-  }, [user, selectedMonth]);
 
   const fmt = (n: number) => `Rp ${Number(n || 0).toLocaleString('id-ID')}`;
 
@@ -211,22 +191,11 @@ export default function RekapBulananPage() {
     );
   }
 
-  const menuItems = [
-    { label: 'Dashboard', path: '/manajer/dashboard' },
-    { label: 'Verifikasi & Pembayaran', path: '/manajer/verifikasi' },
-    { label: 'Laporan Penjualan', path: '/manajer/laporan-penjualan' },
-    { label: 'Laporan Stok & Gudang', path: '/manajer/laporan-stok' },
-    { label: 'Rekap Bulanan', path: '/manajer/rekap-bulanan' },
-  ];
+  const canExport = hasPermission(user, 'laporan.export');
 
   return (
-    <div className="flex min-h-screen bg-nexatech-secondary-bg print:bg-white">
-      <div className="print:hidden">
-        <Sidebar userName={user.nama} userRole={user.role} menuItems={menuItems} />
-      </div>
-
-      <div className="ml-64 print:ml-0 flex-1 p-8 print:p-4">
-        <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
+    <AppShell user={user} requiredAny={['laporan.view']}>
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-3xl font-bold text-nexatech-text-primary">
               Laporan Bulanan (Penjualan & Pembelian)
@@ -243,12 +212,16 @@ export default function RekapBulananPage() {
               onChange={(e) => setSelectedMonth(e.target.value)}
               className="input-field w-44 text-sm bg-white"
             />
-            <button onClick={handleExportPdf} className="btn-secondary text-sm">
-              Export PDF / Cetak
-            </button>
-            <button onClick={handleExportExcelCsv} className="btn-primary text-sm">
-              Export Excel (.csv)
-            </button>
+            {canExport && (
+              <>
+                <button onClick={handleExportPdf} className="btn-secondary text-sm">
+                  Export PDF / Cetak
+                </button>
+                <button onClick={handleExportExcelCsv} className="btn-primary text-sm">
+                  Export Excel (.csv)
+                </button>
+              </>
+            )}
           </div>
         </div>
 
@@ -481,27 +454,28 @@ export default function RekapBulananPage() {
         </div>
 
         {/* Export Footer */}
-        <div className="card print:hidden">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h3 className="text-lg font-semibold text-nexatech-text-primary">
-                Export Laporan Bulanan
-              </h3>
-              <p className="text-sm text-nexatech-text-muted mt-1">
-                Unduh rekap perbandingan penjualan dan pembelian dalam format Excel (.csv) atau PDF siap cetak
-              </p>
-            </div>
-            <div className="flex gap-3">
-              <button onClick={handleExportPdf} className="btn-secondary">
-                Export PDF
-              </button>
-              <button onClick={handleExportExcelCsv} className="btn-primary">
-                Export Excel (.csv)
-              </button>
+        {canExport && (
+          <div className="card print:hidden">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h3 className="text-lg font-semibold text-nexatech-text-primary">
+                  Export Laporan Bulanan
+                </h3>
+                <p className="text-sm text-nexatech-text-muted mt-1">
+                  Unduh rekap perbandingan penjualan dan pembelian dalam format Excel (.csv) atau PDF siap cetak
+                </p>
+              </div>
+              <div className="flex gap-3">
+                <button onClick={handleExportPdf} className="btn-secondary">
+                  Export PDF
+                </button>
+                <button onClick={handleExportExcelCsv} className="btn-primary">
+                  Export Excel (.csv)
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      </div>
-    </div>
+        )}
+    </AppShell>
   );
 }

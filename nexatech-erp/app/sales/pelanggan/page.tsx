@@ -1,14 +1,9 @@
-﻿'use client';
+'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import Sidebar from '@/components/Sidebar';
-
-interface User {
-  id: number;
-  nama: string;
-  role: string;
-}
+import AppShell from '@/components/AppShell';
+import { useAuthSession } from '@/lib/useAuthSession';
+import { hasAnyPermission } from '@/lib/permissions';
 
 interface Customer {
   id: number;
@@ -19,26 +14,18 @@ interface Customer {
 }
 
 export default function PelangganPage() {
-  const router = useRouter();
-  const [user, setUser] = useState<User | null>(null);
+  const { user } = useAuthSession();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
 
   useEffect(() => {
-    const userData = localStorage.getItem('user');
-    if (!userData) {
-      router.push('/');
-      return;
+    if (user && hasAnyPermission(user, ['sales.orders', 'admin.master_pelanggan'])) {
+      fetchCustomers();
+    } else if (user) {
+      setLoading(false);
     }
-    const p = JSON.parse(userData);
-    if (p.role !== 'sales') {
-      router.push('/');
-      return;
-    }
-    setUser(p);
-    fetchCustomers();
-  }, [router]);
+  }, [user]);
 
   const fetchCustomers = async () => {
     setLoading(true);
@@ -55,14 +42,6 @@ export default function PelangganPage() {
 
   if (!user) return <div className="min-h-screen flex items-center justify-center"><p>Memuat...</p></div>;
 
-  const menuItems = [
-    { label: 'Dashboard', path: '/sales/dashboard' },
-    { label: '+ Buat Pesanan', path: '/sales/buat-pesanan' },
-    { label: 'Pesanan Penjualan', path: '/sales/pesanan' },
-    { label: 'Data Pelanggan', path: '/sales/pelanggan' },
-    { label: 'Cek Ketersediaan Stok', path: '/sales/cek-stok' },
-  ];
-
   const filtered = customers.filter(c =>
     c.nama_pelanggan.toLowerCase().includes(search.toLowerCase()) ||
     c.telepon.includes(search) ||
@@ -70,10 +49,8 @@ export default function PelangganPage() {
   );
 
   return (
-    <div className="flex min-h-screen bg-nexatech-bg">
-      <Sidebar userName={user.nama} userRole={user.role} menuItems={menuItems} />
-      <div className="ml-64 flex-1 p-8">
-        <div className="mb-8">
+    <AppShell user={user} requiredAny={['sales.orders', 'admin.master_pelanggan']}>
+      <div className="mb-8">
           <h1 className="text-3xl font-bold text-nexatech-text">Data Pelanggan</h1>
           <p className="text-nexatech-text-muted mt-2">Kelola data pelanggan dan riwayat transaksi</p>
         </div>
@@ -116,7 +93,6 @@ export default function PelangganPage() {
             </table>
           </div>
         )}
-      </div>
-    </div>
+    </AppShell>
   );
 }

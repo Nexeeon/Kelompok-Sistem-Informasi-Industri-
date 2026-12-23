@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-admin';
+import { createAppNotifications, recordAuditLog, requireActor } from '@/lib/api-auth';
 
 // GET all restock orders atau filter berdasarkan status
 export async function GET(request: NextRequest) {
+  const auth = await requireActor(request);
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const searchParams = request.nextUrl.searchParams;
     const statusPembayaran = searchParams.get('status_pembayaran');
@@ -39,12 +42,28 @@ export async function GET(request: NextRequest) {
     }
 
     // Include both nested objects and flat convenience fields for backwards compatibility
+    const invoiceIds = (rawOrders || [])
+      .map((o: any) => o.latest_invoice_id)
+      .filter((id: any) => Boolean(id));
+
+    const invoiceMap = new Map<number, { id: number; invoice_number: string; status: string }>();
+    if (invoiceIds.length > 0) {
+      const { data: invRows } = await supabaseAdmin
+        .from('invoices')
+        .select('id, invoice_number, status')
+        .in('id', invoiceIds);
+      for (const inv of invRows || []) {
+        invoiceMap.set(inv.id, inv);
+      }
+    }
+
     const orders = (rawOrders || []).map((o: any) => ({
       ...o,
       total_biaya: Number(o.total_biaya || 0),
       harga_beli: o.qty > 0 ? Math.round(Number(o.total_biaya || 0) / o.qty) : 0,
       nama_produk: o.products?.nama_produk || '-',
       nama_supplier: o.suppliers?.nama_supplier || '-',
+      latest_invoice: o.latest_invoice_id ? invoiceMap.get(o.latest_invoice_id) || null : null,
     }));
 
     return NextResponse.json({ success: true, orders });
@@ -59,6 +78,8 @@ export async function GET(request: NextRequest) {
 
 // POST - Create new restock order (PO)
 export async function POST(request: NextRequest) {
+  const auth = await requireActor(request, 'admin.pengadaan');
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const body = await request.json();
     const {
@@ -118,14 +139,15 @@ export async function POST(request: NextRequest) {
       total_biaya: parsedTotal,
       status_pembayaran: 'Menunggu',
       status_pengiriman: 'Menunggu Pembayaran',
-      requested_by: Number(requested_by),
+      requested_by: Number(requested_by || auth.actor.id),
+      ...(restock_request_id ? { restock_request_id: Number(restock_request_id) } : {}),
     };
 
     if (tanggal) {
       insertPayload.created_at = new Date(tanggal).toISOString();
     }
 
-    const { data: order, error } = await supabaseAdmin
+    let { data: order, error } = await supabaseAdmin
       .from('restock_orders')
       .insert([insertPayload])
       .select(`
@@ -134,6 +156,21 @@ export async function POST(request: NextRequest) {
         suppliers (id, nama_supplier)
       `)
       .single();
+
+    if (error && (error.message?.includes('restock_request_id') || error.code === '42703')) {
+      delete insertPayload.restock_request_id;
+      const fb = await supabaseAdmin
+        .from('restock_orders')
+        .insert([insertPayload])
+        .select(`
+          *,
+          products (id, sku, nama_produk),
+          suppliers (id, nama_supplier)
+        `)
+        .single();
+      order = fb.data;
+      error = fb.error;
+    }
 
     if (error || !order) {
       console.error('Error creating restock order:', error);
@@ -154,6 +191,30 @@ export async function POST(request: NextRequest) {
         .eq('id', Number(restock_request_id));
     }
 
+    await recordAuditLog({
+      actorId: auth.actor.id,
+      actorName: auth.actor.nama,
+      actorRole: auth.actor.role,
+      action: 'PO_CREATED',
+      entityType: 'restock_order',
+      entityId: order.id,
+      metadata: {
+        no_po: finalNoPo,
+        total_biaya: parsedTotal,
+        restock_request_id: restock_request_id || null,
+      },
+    });
+
+    await createAppNotifications([
+      {
+        targetRole: 'manajer',
+        title: `PO Baru Menunggu Otorisasi: ${finalNoPo}`,
+        message: `${auth.actor.nama} membuat PO ${finalNoPo} senilai Rp ${parsedTotal.toLocaleString('id-ID')}. Menunggu otorisasi & penerbitan invoice.`,
+        referenceType: 'restock_order',
+        referenceId: order.id,
+      },
+    ]);
+
     return NextResponse.json({
       success: true,
       message: `Purchase Order ${finalNoPo} berhasil dibuat`,
@@ -170,6 +231,8 @@ export async function POST(request: NextRequest) {
 
 // PUT - Update restock order status
 export async function PUT(request: NextRequest) {
+  const auth = await requireActor(request, ['admin.pengadaan', 'approval.restock']);
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const body = await request.json();
     const { id, status_pembayaran, status_pengiriman, approved_by } = body;
@@ -217,6 +280,8 @@ export async function PUT(request: NextRequest) {
 
 // DELETE - Delete restock order
 export async function DELETE(request: NextRequest) {
+  const auth = await requireActor(request, 'admin.pengadaan');
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const searchParams = request.nextUrl.searchParams;
     const id = searchParams.get('id');

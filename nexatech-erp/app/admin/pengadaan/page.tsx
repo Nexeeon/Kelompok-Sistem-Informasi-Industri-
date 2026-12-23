@@ -1,15 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import Sidebar from '@/components/Sidebar';
+import AppShell from '@/components/AppShell';
 import StatusBadge from '@/components/StatusBadge';
-
-interface User {
-  id: number;
-  nama: string;
-  role: string;
-}
+import { useAuthSession } from '@/lib/useAuthSession';
+import { hasPermission } from '@/lib/permissions';
 
 interface ProductOption {
   id: number;
@@ -66,8 +61,7 @@ interface RestockOrder {
 }
 
 export default function PengadaanPage() {
-  const router = useRouter();
-  const [user, setUser] = useState<User | null>(null);
+  const { user } = useAuthSession();
   const [orders, setOrders] = useState<RestockOrder[]>([]);
   const [requests, setRequests] = useState<RestockRequestItem[]>([]);
   const [products, setProducts] = useState<ProductOption[]>([]);
@@ -90,21 +84,12 @@ export default function PengadaanPage() {
   const [detailOrder, setDetailOrder] = useState<RestockOrder | null>(null);
 
   useEffect(() => {
-    const userData = localStorage.getItem('user');
-    if (!userData) {
-      router.push('/');
-      return;
+    if (user && hasPermission(user, 'admin.pengadaan')) {
+      fetchAllData();
+    } else if (user) {
+      setLoading(false);
     }
-
-    const parsedUser = JSON.parse(userData);
-    if (parsedUser.role !== 'admin') {
-      router.push('/');
-      return;
-    }
-
-    setUser(parsedUser);
-    fetchAllData();
-  }, [router]);
+  }, [user]);
 
   const fetchAllData = async () => {
     setLoading(true);
@@ -255,7 +240,7 @@ export default function PengadaanPage() {
     }
   };
 
-  if (loading || !user) {
+  if (!user) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <p className="text-nexatech-text-muted">Memuat...</p>
@@ -263,23 +248,12 @@ export default function PengadaanPage() {
     );
   }
 
-  const menuItems = [
-    { label: 'Dashboard', path: '/admin/dashboard' },
-    { label: 'Pengadaan & Pemasok', path: '/admin/pengadaan' },
-    { label: 'Data Produk (SKU)', path: '/admin/produk' },
-    { label: 'Data Pemasok', path: '/admin/pemasok' },
-    { label: 'Manajemen Pengguna', path: '/admin/pengguna' },
-  ];
-
   const totalPreview = (Number(qty) || 0) * (Number(hargaBeli) || 0);
   const pendingRequests = requests.filter((r) => r.status === 'Pending');
 
   return (
-    <div className="flex min-h-screen bg-nexatech-secondary-bg">
-      <Sidebar userName={user.nama} userRole={user.role} menuItems={menuItems} />
-
-      <div className="ml-64 flex-1 p-8">
-        <div className="mb-8 flex items-center justify-between">
+    <AppShell user={user} requiredAny={['admin.pengadaan']}>
+      <div className="mb-8 flex items-center justify-between">
           <div>
             <h1 className="text-3xl font-bold text-nexatech-text-primary">
               Pengadaan & Pemasok
@@ -492,7 +466,6 @@ export default function PengadaanPage() {
             </div>
           )}
         </div>
-      </div>
 
       {/* Modal Create PO */}
       {showCreateModal && (
@@ -690,6 +663,6 @@ export default function PengadaanPage() {
           </div>
         </div>
       )}
-    </div>
+    </AppShell>
   );
 }

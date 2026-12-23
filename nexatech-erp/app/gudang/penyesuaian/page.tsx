@@ -1,14 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import Sidebar from '@/components/Sidebar';
-
-interface User {
-  id: number;
-  nama: string;
-  role: string;
-}
+import AppShell from '@/components/AppShell';
+import { useAuthSession } from '@/lib/useAuthSession';
+import { hasPermission } from '@/lib/permissions';
 
 interface Product {
   id: number;
@@ -41,8 +36,7 @@ interface StockAdjustmentRecord {
 }
 
 export default function PenyesuaianPage() {
-  const router = useRouter();
-  const [user, setUser] = useState<User | null>(null);
+  const { user } = useAuthSession();
   const [products, setProducts] = useState<Product[]>([]);
   const [adjustments, setAdjustments] = useState<StockAdjustmentRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -57,21 +51,12 @@ export default function PenyesuaianPage() {
   const [keterangan, setKeterangan] = useState<string>('');
 
   useEffect(() => {
-    const userData = localStorage.getItem('user');
-    if (!userData) {
-      router.push('/');
-      return;
+    if (user && hasPermission(user, 'gudang.penyesuaian_stok')) {
+      fetchData();
+    } else if (user) {
+      setLoading(false);
     }
-
-    const parsedUser = JSON.parse(userData);
-    if (parsedUser.role !== 'gudang') {
-      router.push('/');
-      return;
-    }
-
-    setUser(parsedUser);
-    fetchData();
-  }, [router]);
+  }, [user]);
 
   const fetchData = async () => {
     setLoading(true);
@@ -157,20 +142,9 @@ export default function PenyesuaianPage() {
     );
   }
 
-  const menuItems = [
-    { label: 'Dashboard', path: '/gudang/dashboard' },
-    { label: 'Antrean Packing', path: '/gudang/packing' },
-    { label: 'Verifikasi Barang Masuk', path: '/gudang/barang-masuk' },
-    { label: 'Data Stok & Lokasi Rak', path: '/gudang/stok' },
-    { label: 'Penyesuaian Stok', path: '/gudang/penyesuaian' },
-  ];
-
   return (
-    <div className="flex min-h-screen bg-nexatech-secondary-bg">
-      <Sidebar userName={user.nama} userRole={user.role} menuItems={menuItems} />
-
-      <div className="ml-64 flex-1 p-8">
-        <div className="mb-8">
+    <AppShell user={user} requiredAny={['gudang.penyesuaian_stok']}>
+      <div className="mb-8">
           <h1 className="text-3xl font-bold text-nexatech-text-primary">
             Penyesuaian Stok (Stock Opname)
           </h1>
@@ -396,7 +370,6 @@ export default function PenyesuaianPage() {
             )}
           </div>
         </div>
-      </div>
-    </div>
+    </AppShell>
   );
 }

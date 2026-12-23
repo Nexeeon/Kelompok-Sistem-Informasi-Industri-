@@ -1,15 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import Sidebar from '@/components/Sidebar';
+import AppShell from '@/components/AppShell';
 import StatusBadge from '@/components/StatusBadge';
-
-interface User {
-  id: number;
-  nama: string;
-  role: string;
-}
+import { useAuthSession } from '@/lib/useAuthSession';
+import { hasPermission } from '@/lib/permissions';
 
 interface Product {
   id: number;
@@ -22,8 +17,7 @@ interface Product {
 }
 
 export default function StokPage() {
-  const router = useRouter();
-  const [user, setUser] = useState<User | null>(null);
+  const { user } = useAuthSession();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -31,21 +25,12 @@ export default function StokPage() {
   const [filterStatus, setFilterStatus] = useState('');
 
   useEffect(() => {
-    const userData = localStorage.getItem('user');
-    if (!userData) {
-      router.push('/');
-      return;
+    if (user && hasPermission(user, 'gudang.tabel_stok')) {
+      fetchProducts();
+    } else if (user) {
+      setLoading(false);
     }
-
-    const parsedUser = JSON.parse(userData);
-    if (parsedUser.role !== 'gudang') {
-      router.push('/');
-      return;
-    }
-
-    setUser(parsedUser);
-    fetchProducts();
-  }, [router]);
+  }, [user]);
 
   const fetchProducts = async () => {
     setLoading(true);
@@ -60,21 +45,13 @@ export default function StokPage() {
     }
   };
 
-  if (loading || !user) {
+  if (!user) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <p className="text-nexatech-text-muted">Memuat...</p>
       </div>
     );
   }
-
-  const menuItems = [
-    { label: 'Dashboard', path: '/gudang/dashboard' },
-    { label: 'Antrean Packing', path: '/gudang/packing' },
-    { label: 'Verifikasi Barang Masuk', path: '/gudang/barang-masuk' },
-    { label: 'Data Stok & Lokasi Rak', path: '/gudang/stok' },
-    { label: 'Penyesuaian Stok', path: '/gudang/penyesuaian' },
-  ];
 
   const categories = Array.from(new Set(products.map((p) => p.kategori))).sort();
   const rackCount = new Set(products.map((p) => p.lokasi_rak || 'Belum diatur')).size;
@@ -99,11 +76,8 @@ export default function StokPage() {
   });
 
   return (
-    <div className="flex min-h-screen bg-nexatech-secondary-bg">
-      <Sidebar userName={user.nama} userRole={user.role} menuItems={menuItems} />
-
-      <div className="ml-64 flex-1 p-8">
-        <div className="mb-8 flex items-center justify-between">
+    <AppShell user={user} requiredAny={['gudang.tabel_stok']}>
+      <div className="mb-8 flex items-center justify-between">
           <div>
             <h1 className="text-3xl font-bold text-nexatech-text-primary">
               Data Stok & Lokasi Rak
@@ -263,7 +237,6 @@ export default function StokPage() {
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </AppShell>
   );
 }

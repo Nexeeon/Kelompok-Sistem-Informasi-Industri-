@@ -2,15 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Sidebar from '@/components/Sidebar';
+import AppShell from '@/components/AppShell';
 import KPICard from '@/components/KPICard';
 import StatusBadge from '@/components/StatusBadge';
-
-interface User {
-  id: number;
-  nama: string;
-  role: string;
-}
+import { useAuthSession } from '@/lib/useAuthSession';
+import { hasPermission } from '@/lib/permissions';
 
 interface RestockRequest {
   id: number;
@@ -56,7 +52,7 @@ interface DashboardData {
 
 export default function AdminDashboard() {
   const router = useRouter();
-  const [user, setUser] = useState<User | null>(null);
+  const { user } = useAuthSession();
   const [data, setData] = useState<DashboardData | null>(null);
   const [suppliers, setSuppliers] = useState<SupplierOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -72,21 +68,12 @@ export default function AdminDashboard() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    const userData = localStorage.getItem('user');
-    if (!userData) {
-      router.push('/');
-      return;
+    if (user && hasPermission(user, 'dashboard.admin')) {
+      fetchDashboardData();
+    } else if (user) {
+      setLoading(false);
     }
-
-    const parsedUser = JSON.parse(userData);
-    if (parsedUser.role !== 'admin') {
-      router.push('/');
-      return;
-    }
-
-    setUser(parsedUser);
-    fetchDashboardData();
-  }, [router]);
+  }, [user]);
 
   const fetchDashboardData = async () => {
     try {
@@ -161,7 +148,7 @@ export default function AdminDashboard() {
     }
   };
 
-  if (loading || !user || !data) {
+  if (!user) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <p className="text-nexatech-text-muted">Memuat...</p>
@@ -169,21 +156,16 @@ export default function AdminDashboard() {
     );
   }
 
-  const menuItems = [
-    { label: 'Dashboard', path: '/admin/dashboard' },
-    { label: 'Pengadaan & Pemasok', path: '/admin/pengadaan' },
-    { label: 'Data Produk (SKU)', path: '/admin/produk' },
-    { label: 'Data Pemasok', path: '/admin/pemasok' },
-    { label: 'Manajemen Pengguna', path: '/admin/pengguna' },
-  ];
-
   const totalPreview = (Number(qty) || 0) * (Number(hargaBeli) || 0);
 
   return (
-    <div className="flex min-h-screen bg-nexatech-secondary-bg">
-      <Sidebar userName={user.nama} userRole={user.role} menuItems={menuItems} />
-
-      <div className="ml-64 flex-1 p-8">
+    <AppShell user={user} requiredAny={['dashboard.admin']}>
+      {loading || !data ? (
+        <div className="py-12 text-center">
+          <p className="text-nexatech-text-muted">Memuat...</p>
+        </div>
+      ) : (
+        <>
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-nexatech-text-primary">
             Dashboard Admin
@@ -343,7 +325,6 @@ export default function AdminDashboard() {
             </div>
           )}
         </div>
-      </div>
 
       {/* Modal Create PO */}
       {showPOModal && selectedRequest && (
@@ -462,6 +443,8 @@ export default function AdminDashboard() {
           </div>
         </div>
       )}
-    </div>
+        </>
+      )}
+    </AppShell>
   );
 }

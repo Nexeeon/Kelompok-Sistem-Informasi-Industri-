@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { getDefaultLandingRoute } from '@/lib/permissions';
 
 const defaultUsers = [
   { email: 'winne@nexatech.id', role: 'manajer', nama: 'Winne' },
@@ -41,15 +42,9 @@ export default function LoginPage() {
       // Store user data
       localStorage.setItem('user', JSON.stringify(data.user));
 
-      // Redirect based on role
-      const roleRedirects: Record<string, string> = {
-        manajer: '/manajer/dashboard',
-        admin: '/admin/dashboard',
-        sales: '/sales/dashboard',
-        gudang: '/gudang/dashboard',
-      };
-
-      router.push(roleRedirects[data.user.role]);
+      // Redirect based on permitted landing route
+      const targetRoute = getDefaultLandingRoute(data.user);
+      router.push(targetRoute);
     } catch (err) {
       setError('Terjadi kesalahan. Silakan coba lagi.');
       setLoading(false);
@@ -101,11 +96,11 @@ export default function LoginPage() {
               </label>
               <input
                 id="email"
-                type="email"
+                type="text"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="input-field"
-                placeholder="nama@nexatech.id"
+                placeholder="nama@nexatech.id atau username"
                 required
               />
             </div>

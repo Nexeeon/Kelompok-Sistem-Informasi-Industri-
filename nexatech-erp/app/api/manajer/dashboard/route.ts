@@ -1,7 +1,11 @@
-import { NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
+import { NextRequest, NextResponse } from 'next/server';
+import { supabaseAdmin } from '@/lib/supabase-admin';
+import { requireActor } from '@/lib/api-auth';
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const auth = await requireActor(request, 'dashboard.manajer');
+  if ('errorResponse' in auth) return auth.errorResponse;
+
   try {
     const now = new Date();
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -30,6 +34,7 @@ export async function GET() {
           qty,
           total_biaya,
           status_pembayaran,
+          latest_invoice_id,
           suppliers (nama_supplier),
           products (nama_produk)
         `)
@@ -39,6 +44,22 @@ export async function GET() {
         .from('restock_orders')
         .select('total_biaya, status_pembayaran, created_at'),
     ]);
+
+    const rawRestockOrders = restockOrdersRes.data || [];
+    const invoiceIds = rawRestockOrders
+      .map((o: any) => o.latest_invoice_id)
+      .filter((id: any) => Boolean(id));
+
+    const invoiceMap = new Map<number, { id: number; invoice_number: string; status: string }>();
+    if (invoiceIds.length > 0) {
+      const { data: invRows } = await supabaseAdmin
+        .from('invoices')
+        .select('id, invoice_number, status')
+        .in('id', invoiceIds);
+      for (const inv of invRows || []) {
+        invoiceMap.set(inv.id, inv);
+      }
+    }
 
     const salesData = salesRes.data || [];
     const activeSales = salesData.filter((o) => o.status !== 'Dibatalkan');
@@ -54,16 +75,18 @@ export async function GET() {
     const criticalStock =
       productsRes.data?.filter((p) => p.stok <= p.stok_minimum).length || 0;
 
-    const formattedOrders =
-      restockOrdersRes.data?.map((order: any) => ({
-        id: order.id,
-        no_po: order.no_po,
-        nama_supplier: order.suppliers?.nama_supplier || '-',
-        nama_produk: order.products?.nama_produk || '-',
-        qty: order.qty,
-        total_biaya: Number(order.total_biaya || 0),
-        status_pembayaran: order.status_pembayaran,
-      })) || [];
+    const formattedOrders = rawRestockOrders.map((order: any) => ({
+      id: order.id,
+      no_po: order.no_po,
+      nama_supplier: order.suppliers?.nama_supplier || '-',
+      nama_produk: order.products?.nama_produk || '-',
+      qty: order.qty,
+      total_biaya: Number(order.total_biaya || 0),
+      status_pembayaran: order.status_pembayaran,
+      latest_invoice: order.latest_invoice_id
+        ? invoiceMap.get(order.latest_invoice_id) || null
+        : null,
+    }));
 
     const chartMap = new Map<
       string,

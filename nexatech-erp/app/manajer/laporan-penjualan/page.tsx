@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import Sidebar from '@/components/Sidebar';
+import AppShell from '@/components/AppShell';
 import StatusBadge from '@/components/StatusBadge';
+import { useAuthSession } from '@/lib/useAuthSession';
+import { hasPermission } from '@/lib/permissions';
 import {
   ResponsiveContainer,
   BarChart,
@@ -13,12 +14,6 @@ import {
   CartesianGrid,
   Tooltip,
 } from 'recharts';
-
-interface User {
-  id: number;
-  nama: string;
-  role: string;
-}
 
 interface SalesOrderDetail {
   id: number;
@@ -76,8 +71,7 @@ interface ProductOption {
 }
 
 export default function LaporanPenjualanPage() {
-  const router = useRouter();
-  const [user, setUser] = useState<User | null>(null);
+  const { user } = useAuthSession();
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -116,22 +110,6 @@ export default function LaporanPenjualanPage() {
   const [manualDate, setManualDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [manualStatus, setManualStatus] = useState('Selesai');
   const [submitting, setSubmitting] = useState(false);
-
-  useEffect(() => {
-    const userData = localStorage.getItem('user');
-    if (!userData) {
-      router.push('/');
-      return;
-    }
-
-    const parsedUser = JSON.parse(userData);
-    if (parsedUser.role !== 'manajer') {
-      router.push('/');
-      return;
-    }
-
-    setUser(parsedUser);
-  }, [router]);
 
   const fetchReport = async (sDate = startDate, eDate = endDate, status = filterStatus) => {
     setLoading(true);
@@ -172,9 +150,11 @@ export default function LaporanPenjualanPage() {
   };
 
   useEffect(() => {
-    if (user) {
+    if (user && hasPermission(user, 'laporan.view')) {
       fetchReport('', '', '');
       fetchDropdownOptions();
+    } else if (user) {
+      setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
@@ -277,22 +257,11 @@ export default function LaporanPenjualanPage() {
     );
   }
 
-  const menuItems = [
-    { label: 'Dashboard', path: '/manajer/dashboard' },
-    { label: 'Verifikasi & Pembayaran', path: '/manajer/verifikasi' },
-    { label: 'Laporan Penjualan', path: '/manajer/laporan-penjualan' },
-    { label: 'Laporan Stok & Gudang', path: '/manajer/laporan-stok' },
-    { label: 'Rekap Bulanan', path: '/manajer/rekap-bulanan' },
-  ];
-
   const fmt = (n: number) => `Rp ${Number(n || 0).toLocaleString('id-ID')}`;
 
   return (
-    <div className="flex min-h-screen bg-nexatech-secondary-bg">
-      <Sidebar userName={user.nama} userRole={user.role} menuItems={menuItems} />
-
-      <div className="ml-64 flex-1 p-8">
-        <div className="mb-8 flex items-center justify-between">
+    <AppShell user={user} requiredAny={['laporan.view']}>
+      <div className="mb-8 flex items-center justify-between">
           <div>
             <h1 className="text-3xl font-bold text-nexatech-text-primary">
               Laporan Penjualan
@@ -547,7 +516,6 @@ export default function LaporanPenjualanPage() {
             </div>
           )}
         </div>
-      </div>
 
       {/* Order Detail Modal */}
       {selectedOrder && (
@@ -802,6 +770,6 @@ export default function LaporanPenjualanPage() {
           </div>
         </div>
       )}
-    </div>
+    </AppShell>
   );
 }

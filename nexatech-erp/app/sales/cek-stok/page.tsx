@@ -1,15 +1,9 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
-import Sidebar from '@/components/Sidebar';
+import AppShell from '@/components/AppShell';
 import StatusBadge from '@/components/StatusBadge';
-
-interface User {
-  id: number;
-  nama: string;
-  role: string;
-}
+import { useAuthSession } from '@/lib/useAuthSession';
 
 interface Product {
   id: number;
@@ -22,27 +16,10 @@ interface Product {
 }
 
 export default function CekStokPage() {
-  const router = useRouter();
-  const [user, setUser] = useState<User | null>(null);
+  const { user } = useAuthSession();
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<Product[]>([]);
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    const userData = localStorage.getItem('user');
-    if (!userData) {
-      router.push('/');
-      return;
-    }
-
-    const parsedUser = JSON.parse(userData);
-    if (parsedUser.role !== 'sales') {
-      router.push('/');
-      return;
-    }
-
-    setUser(parsedUser);
-  }, [router]);
 
   const handleSearch = useCallback(async () => {
     if (!searchQuery.trim()) {
@@ -74,19 +51,9 @@ export default function CekStokPage() {
     return <div className="min-h-screen flex items-center justify-center"><p>Memuat...</p></div>;
   }
 
-  const menuItems = [
-    { label: 'Dashboard', path: '/sales/dashboard' },
-    { label: 'Pesanan Penjualan', path: '/sales/pesanan' },
-    { label: 'Data Pelanggan', path: '/sales/pelanggan' },
-    { label: 'Cek Ketersediaan Stok', path: '/sales/cek-stok' },
-  ];
-
   return (
-    <div className="flex">
-      <Sidebar userName={user.nama} userRole={user.role} menuItems={menuItems} />
-      
-      <div className="ml-64 flex-1 p-8">
-        <div className="mb-8">
+    <AppShell user={user} requiredAny={['sales.cek_stok']}>
+      <div className="mb-8">
           <h1 className="text-3xl font-bold text-nexatech-text-primary">
             Cek Ketersediaan Stok
           </h1>
@@ -184,7 +151,6 @@ export default function CekStokPage() {
             </p>
           </div>
         )}
-      </div>
-    </div>
+    </AppShell>
   );
 }

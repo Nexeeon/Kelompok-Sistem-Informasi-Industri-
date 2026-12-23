@@ -1,14 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import Sidebar from '@/components/Sidebar';
-
-interface User {
-  id: number;
-  nama: string;
-  role: string;
-}
+import AppShell from '@/components/AppShell';
+import { useAuthSession } from '@/lib/useAuthSession';
+import { hasPermission } from '@/lib/permissions';
 
 interface Supplier {
   id: number;
@@ -21,8 +16,7 @@ interface Supplier {
 }
 
 export default function PemasokPage() {
-  const router = useRouter();
-  const [user, setUser] = useState<User | null>(null);
+  const { user } = useAuthSession();
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -40,21 +34,12 @@ export default function PemasokPage() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    const userData = localStorage.getItem('user');
-    if (!userData) {
-      router.push('/');
-      return;
+    if (user && hasPermission(user, 'admin.master_pelanggan')) {
+      fetchSuppliers();
+    } else if (user) {
+      setLoading(false);
     }
-
-    const parsedUser = JSON.parse(userData);
-    if (parsedUser.role !== 'admin') {
-      router.push('/');
-      return;
-    }
-
-    setUser(parsedUser);
-    fetchSuppliers();
-  }, [router]);
+  }, [user]);
 
   const fetchSuppliers = async () => {
     setLoading(true);
@@ -161,14 +146,6 @@ export default function PemasokPage() {
     );
   }
 
-  const menuItems = [
-    { label: 'Dashboard', path: '/admin/dashboard' },
-    { label: 'Pengadaan & Pemasok', path: '/admin/pengadaan' },
-    { label: 'Data Produk (SKU)', path: '/admin/produk' },
-    { label: 'Data Pemasok', path: '/admin/pemasok' },
-    { label: 'Manajemen Pengguna', path: '/admin/pengguna' },
-  ];
-
   const filteredSuppliers = suppliers.filter((s) => {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
@@ -182,11 +159,8 @@ export default function PemasokPage() {
   });
 
   return (
-    <div className="flex min-h-screen bg-nexatech-secondary-bg">
-      <Sidebar userName={user.nama} userRole={user.role} menuItems={menuItems} />
-
-      <div className="ml-64 flex-1 p-8">
-        <div className="mb-8 flex items-center justify-between">
+    <AppShell user={user} requiredAny={['admin.master_pelanggan']}>
+      <div className="mb-8 flex items-center justify-between">
           <div>
             <h1 className="text-3xl font-bold text-nexatech-text-primary">
               Data Pemasok (Suppliers)
@@ -294,7 +268,6 @@ export default function PemasokPage() {
             </div>
           )}
         </div>
-      </div>
 
       {/* Modal Add / Edit Supplier */}
       {showModal && (
@@ -416,6 +389,6 @@ export default function PemasokPage() {
           </div>
         </div>
       )}
-    </div>
+    </AppShell>
   );
 }

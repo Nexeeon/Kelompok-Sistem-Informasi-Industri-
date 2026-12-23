@@ -2,15 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Sidebar from '@/components/Sidebar';
+import AppShell from '@/components/AppShell';
 import KPICard from '@/components/KPICard';
 import StatusBadge from '@/components/StatusBadge';
-
-interface User {
-  id: number;
-  nama: string;
-  role: string;
-}
+import { useAuthSession } from '@/lib/useAuthSession';
+import { hasAnyPermission, hasPermission } from '@/lib/permissions';
 
 interface PackingOrder {
   id: number;
@@ -85,8 +81,7 @@ interface DashboardData {
 export default function GudangDashboard() {
   const router = useRouter();
   const restockFormRef = useRef<HTMLDivElement>(null);
-
-  const [user, setUser] = useState<User | null>(null);
+  const { user } = useAuthSession();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -99,21 +94,12 @@ export default function GudangDashboard() {
   const [submittingRestock, setSubmittingRestock] = useState(false);
 
   useEffect(() => {
-    const userData = localStorage.getItem('user');
-    if (!userData) {
-      router.push('/');
-      return;
+    if (user && hasPermission(user, 'dashboard.gudang')) {
+      fetchDashboardData();
+    } else if (user) {
+      setLoading(false);
     }
-
-    const parsedUser = JSON.parse(userData);
-    if (parsedUser.role !== 'gudang') {
-      router.push('/');
-      return;
-    }
-
-    setUser(parsedUser);
-    fetchDashboardData();
-  }, [router]);
+  }, [user]);
 
   const fetchDashboardData = async () => {
     try {
@@ -226,10 +212,11 @@ export default function GudangDashboard() {
   const formatRequestStatusLabel = (status: string) => {
     if (status === 'Pending') return 'Menunggu';
     if (status === 'Diproses') return 'Diproses Admin';
+    if (status === 'SIAP_DITERIMA_GUDANG') return 'Siap Diterima Gudang';
     return status;
   };
 
-  if (loading || !user || !data) {
+  if (!user) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <p className="text-nexatech-text-muted">Memuat...</p>
@@ -237,19 +224,18 @@ export default function GudangDashboard() {
     );
   }
 
-  const menuItems = [
-    { label: 'Dashboard', path: '/gudang/dashboard' },
-    { label: 'Antrean Packing', path: '/gudang/packing' },
-    { label: 'Verifikasi Barang Masuk', path: '/gudang/barang-masuk' },
-    { label: 'Data Stok & Lokasi Rak', path: '/gudang/stok' },
-    { label: 'Penyesuaian Stok', path: '/gudang/penyesuaian' },
-  ];
+  const canRestockRequest = hasPermission(user, 'gudang.restock_request');
+  const canReceiving = hasPermission(user, 'gudang.receiving');
+  const canPacking = hasAnyPermission(user, ['gudang.picking', 'gudang.packing', 'gudang.upload_bukti']);
 
   return (
-    <div className="flex min-h-screen bg-nexatech-secondary-bg">
-      <Sidebar userName={user.nama} userRole={user.role} menuItems={menuItems} />
-
-      <div className="ml-64 flex-1 p-8">
+    <AppShell user={user} requiredAny={['dashboard.gudang']}>
+      {loading || !data ? (
+        <div className="py-12 text-center">
+          <p className="text-nexatech-text-muted">Memuat...</p>
+        </div>
+      ) : (
+        <>
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-nexatech-text-primary">
             Dashboard Staf Gudang
@@ -295,7 +281,8 @@ export default function GudangDashboard() {
         </div>
 
         {/* Form & Daftar Permintaan Pembelian / Restock Barang ke Admin */}
-        <div ref={restockFormRef} className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+        {canRestockRequest && (
+          <div ref={restockFormRef} className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
           <div className="card lg:col-span-1">
             <h2 className="text-xl font-semibold text-nexatech-text-primary mb-2">
               Ajukan Permintaan Restock
@@ -435,8 +422,10 @@ export default function GudangDashboard() {
             )}
           </div>
         </div>
+        )}
 
         {/* Tabel Antrean Picking & Packing */}
+        {canPacking && (
         <div className="card mb-8">
           <div className="flex items-center justify-between mb-6">
             <h2 className="text-xl font-semibold text-nexatech-text-primary">
@@ -479,10 +468,10 @@ export default function GudangDashboard() {
                       </td>
                       <td>
                         <button
-                          onClick={() => handleProcessPacking(order.id)}
+                          onClick={() => router.push('/gudang/packing')}
                           className="px-3 py-1.5 text-xs bg-nexatech-button-primary text-white rounded hover:bg-nexatech-button-hover"
                         >
-                          Proses Packing & Update Stok
+                          Proses &amp; Upload Bukti
                         </button>
                       </td>
                     </tr>
@@ -492,8 +481,10 @@ export default function GudangDashboard() {
             </div>
           )}
         </div>
+        )}
 
         {/* Tabel Verifikasi Kedatangan Barang */}
+        {canReceiving && (
         <div className="card mb-8">
           <div className="flex items-center justify-between mb-6">
             <h2 className="text-xl font-semibold text-nexatech-text-primary">
@@ -551,8 +542,10 @@ export default function GudangDashboard() {
             </div>
           )}
         </div>
+        )}
 
         {/* Panel Peringatan Stok Terbatas */}
+        {canRestockRequest && (
         <div className="card">
           <h2 className="text-xl font-semibold text-nexatech-text-primary mb-6">
             Peringatan Stok Terbatas
@@ -600,7 +593,9 @@ export default function GudangDashboard() {
             </div>
           )}
         </div>
-      </div>
-    </div>
+        )}
+        </>
+      )}
+    </AppShell>
   );
 }

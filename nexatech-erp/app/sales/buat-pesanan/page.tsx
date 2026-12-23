@@ -2,13 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Sidebar from '@/components/Sidebar';
-
-interface User {
-  id: number;
-  nama: string;
-  role: string;
-}
+import AppShell from '@/components/AppShell';
+import { useAuthSession } from '@/lib/useAuthSession';
+import { hasPermission } from '@/lib/permissions';
 
 interface Product {
   id: number;
@@ -29,7 +25,7 @@ interface OrderItem {
 
 export default function BuatPesananPage() {
   const router = useRouter();
-  const [user, setUser] = useState<User | null>(null);
+  const { user } = useAuthSession();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -49,21 +45,10 @@ export default function BuatPesananPage() {
   const [alert, setAlert] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   useEffect(() => {
-    const userData = localStorage.getItem('user');
-    if (!userData) {
-      router.push('/');
-      return;
+    if (user && hasPermission(user, 'sales.orders')) {
+      fetchProducts();
     }
-
-    const parsedUser = JSON.parse(userData);
-    if (parsedUser.role !== 'sales') {
-      router.push('/');
-      return;
-    }
-
-    setUser(parsedUser);
-    fetchProducts();
-  }, [router]);
+  }, [user]);
 
   const fetchProducts = async () => {
     setLoading(true);
@@ -198,22 +183,10 @@ export default function BuatPesananPage() {
     );
   }
 
-  const menuItems = [
-    { label: 'Dashboard', path: '/sales/dashboard' },
-    { label: '+ Buat Pesanan', path: '/sales/buat-pesanan' },
-    { label: 'Pesanan Penjualan', path: '/sales/pesanan' },
-    { label: 'Data Pelanggan', path: '/sales/pelanggan' },
-    { label: 'Cek Ketersediaan Stok', path: '/sales/cek-stok' },
-  ];
-
   return (
-    <div className="min-h-screen bg-nexatech-bg flex">
-      <Sidebar userName={user.nama} userRole={user.role} menuItems={menuItems} />
-
-      <div className="flex-1 ml-64">
-        <div className="p-8">
-          {/* Header */}
-          <div className="mb-8">
+    <AppShell user={user} requiredAny={['sales.orders']}>
+      <div>
+        <div className="mb-8">
             <h1 className="text-3xl font-bold text-nexatech-text">Buat Pesanan Baru</h1>
             <p className="text-nexatech-text-muted mt-2">Tambahkan pesanan pelanggan baru</p>
           </div>
@@ -389,8 +362,7 @@ export default function BuatPesananPage() {
               </button>
             </div>
           </form>
-        </div>
       </div>
-    </div>
+    </AppShell>
   );
 }

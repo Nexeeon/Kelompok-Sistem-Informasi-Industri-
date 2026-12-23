@@ -2,15 +2,11 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import Sidebar from '@/components/Sidebar';
+import AppShell from '@/components/AppShell';
 import KPICard from '@/components/KPICard';
 import StatusBadge from '@/components/StatusBadge';
-
-interface User {
-  id: number;
-  nama: string;
-  role: string;
-}
+import { useAuthSession } from '@/lib/useAuthSession';
+import { hasPermission } from '@/lib/permissions';
 
 interface SalesOrder {
   id: number;
@@ -40,7 +36,7 @@ interface DashboardData {
 
 export default function SalesDashboard() {
   const router = useRouter();
-  const [user, setUser] = useState<User | null>(null);
+  const { user } = useAuthSession();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -48,21 +44,12 @@ export default function SalesDashboard() {
   const [searchResults, setSearchResults] = useState<Product[]>([]);
 
   useEffect(() => {
-    const userData = localStorage.getItem('user');
-    if (!userData) {
-      router.push('/');
-      return;
+    if (user && hasPermission(user, 'dashboard.sales')) {
+      fetchDashboardData();
+    } else if (user) {
+      setLoading(false);
     }
-
-    const parsedUser = JSON.parse(userData);
-    if (parsedUser.role !== 'sales') {
-      router.push('/');
-      return;
-    }
-
-    setUser(parsedUser);
-    fetchDashboardData();
-  }, [router]);
+  }, [user]);
 
   const fetchDashboardData = async () => {
     try {
@@ -99,7 +86,7 @@ export default function SalesDashboard() {
     return () => clearTimeout(timer);
   }, [searchQuery, handleSearch]);
 
-  if (loading || !user || !data) {
+  if (!user) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <p className="text-nexatech-text-muted">Memuat...</p>
@@ -107,19 +94,14 @@ export default function SalesDashboard() {
     );
   }
 
-  const menuItems = [
-    { label: 'Dashboard', path: '/sales/dashboard' },
-    { label: '+ Buat Pesanan', path: '/sales/buat-pesanan' },
-    { label: 'Pesanan Penjualan', path: '/sales/pesanan' },
-    { label: 'Data Pelanggan', path: '/sales/pelanggan' },
-    { label: 'Cek Ketersediaan Stok', path: '/sales/cek-stok' },
-  ];
-
   return (
-    <div className="flex">
-      <Sidebar userName={user.nama} userRole={user.role} menuItems={menuItems} />
-      
-      <div className="ml-64 flex-1 p-8">
+    <AppShell user={user} requiredAny={['dashboard.sales']}>
+      {loading || !data ? (
+        <div className="py-12 text-center">
+          <p className="text-nexatech-text-muted">Memuat...</p>
+        </div>
+      ) : (
+        <>
         <div className="mb-8 flex items-center justify-between">
           <div>
             <h1 className="text-3xl font-bold text-nexatech-text-primary">
@@ -250,7 +232,6 @@ export default function SalesDashboard() {
             </div>
           )}
         </div>
-      </div>
 
       {/* Modal Create Order (Simplified) */}
       {showCreateModal && (
@@ -281,6 +262,8 @@ export default function SalesDashboard() {
           </div>
         </div>
       )}
-    </div>
+        </>
+      )}
+    </AppShell>
   );
 }

@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-admin';
+import { recordAuditLog, requireActor } from '@/lib/api-auth';
 
 export async function POST(request: NextRequest) {
+  const auth = await requireActor(request, 'gudang.receiving');
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const { restockId, productId, qty, receivedQty, catatan, userId } = await request.json();
 
@@ -15,7 +18,7 @@ export async function POST(request: NextRequest) {
     // Get PO details to prevent duplicate verification
     const { data: restock, error: restockError } = await supabaseAdmin
       .from('restock_orders')
-      .select('id, no_po, product_id, qty, status_pembayaran, status_pengiriman')
+      .select('id, no_po, product_id, qty, status_pembayaran, status_pengiriman, restock_request_id')
       .eq('id', restockId)
       .single();
 
@@ -88,15 +91,35 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Mark any 'Diproses' restock_requests for this product as 'Selesai'
-    await supabaseAdmin
-      .from('restock_requests')
-      .update({
-        status: 'Selesai',
-        updated_at: new Date().toISOString(),
-      })
-      .eq('product_id', finalProductId)
-      .eq('status', 'Diproses');
+    // Mark linked restock_requests (SIAP_DITERIMA_GUDANG or Diproses) as 'Selesai'
+    if (restock.restock_request_id) {
+      await supabaseAdmin
+        .from('restock_requests')
+        .update({
+          status: 'Selesai',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', restock.restock_request_id);
+    } else {
+      await supabaseAdmin
+        .from('restock_requests')
+        .update({
+          status: 'Selesai',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('product_id', finalProductId)
+        .in('status', ['Diproses', 'SIAP_DITERIMA_GUDANG']);
+    }
+
+    await recordAuditLog({
+      actorId: auth.actor.id,
+      actorName: auth.actor.nama,
+      actorRole: auth.actor.role,
+      action: 'GOODS_RECEIVED',
+      entityType: 'restock_order',
+      entityId: restockId,
+      metadata: { no_po: restock.no_po, qty: finalQty },
+    });
 
     return NextResponse.json({
       success: true,

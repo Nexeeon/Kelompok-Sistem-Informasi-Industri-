@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-admin';
+import { requireActor } from '@/lib/api-auth';
 
 // GET - List stock adjustments history
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const auth = await requireActor(request, 'gudang.penyesuaian_stok');
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const { data: adjustments, error } = await supabaseAdmin
       .from('stock_adjustments')
@@ -55,6 +58,8 @@ export async function GET() {
 
 // POST - Create a stock adjustment and update physical stock
 export async function POST(request: NextRequest) {
+  const auth = await requireActor(request, 'gudang.penyesuaian_stok');
+  if ('errorResponse' in auth) return auth.errorResponse;
   try {
     const body = await request.json();
     const {

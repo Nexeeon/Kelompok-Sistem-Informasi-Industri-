@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { ROLE_LABELS, normalizeRole } from '@/lib/permissions';
 
 interface MenuItem {
   label: string;
@@ -11,6 +12,7 @@ interface MenuItem {
 interface SidebarProps {
   userName: string;
   userRole: string;
+  jobTitle?: string | null;
   menuItems: MenuItem[];
 }
 
@@ -34,6 +36,17 @@ function MenuIcon({ label, path }: { label: string; path: string }) {
       <svg className={iconClass} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
         <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
         <path d="m9 12 2 2 4-4" />
+      </svg>
+    );
+  }
+
+  if (lower.includes('invoice')) {
+    return (
+      <svg className={iconClass} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16l3-2 2 2 3-2 3 2 2-2 3 2V8z" />
+        <polyline points="14 2 14 8 20 8" />
+        <line x1="8" y1="13" x2="16" y2="13" />
+        <line x1="8" y1="17" x2="13" y2="17" />
       </svg>
     );
   }
@@ -99,17 +112,24 @@ function MenuIcon({ label, path }: { label: string; path: string }) {
   );
 }
 
-export default function Sidebar({ userName, userRole, menuItems }: SidebarProps) {
+export default function Sidebar({ userName, userRole, jobTitle, menuItems }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // Ignore network errors on logout
+    }
     localStorage.removeItem('user');
     router.push('/');
   };
 
+  const displayRole = jobTitle || ROLE_LABELS[normalizeRole(userRole)] || userRole;
+
   return (
-    <div className="w-64 bg-nexatech-card-bg border-r border-nexatech-border h-screen fixed left-0 top-0 flex flex-col">
+    <div className="w-64 bg-nexatech-card-bg border-r border-nexatech-border h-screen fixed left-0 top-0 flex flex-col print:hidden">
       {/* Header Brand */}
       <div className="p-6 border-b border-nexatech-border flex items-center gap-3">
         <img
@@ -130,11 +150,11 @@ export default function Sidebar({ userName, userRole, menuItems }: SidebarProps)
         <p className="text-sm font-semibold text-nexatech-text-primary">
           {userName}
         </p>
-        <p className="text-xs text-nexatech-text-muted capitalize">{userRole}</p>
+        <p className="text-xs text-nexatech-text-muted">{displayRole}</p>
       </div>
 
       {/* Menu Items */}
-      <nav className="flex-1 p-4 space-y-1">
+      <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
         {menuItems.map((item) => {
           const isActive = pathname === item.path;
           return (

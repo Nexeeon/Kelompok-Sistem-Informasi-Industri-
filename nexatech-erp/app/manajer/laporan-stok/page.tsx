@@ -1,15 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import Sidebar from '@/components/Sidebar';
+import AppShell from '@/components/AppShell';
 import StatusBadge from '@/components/StatusBadge';
-
-interface User {
-  id: number;
-  nama: string;
-  role: string;
-}
+import { useAuthSession } from '@/lib/useAuthSession';
+import { hasPermission } from '@/lib/permissions';
 
 interface Product {
   id: number;
@@ -22,27 +17,17 @@ interface Product {
 }
 
 export default function LaporanStokPage() {
-  const router = useRouter();
-  const [user, setUser] = useState<User | null>(null);
+  const { user } = useAuthSession();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const userData = localStorage.getItem('user');
-    if (!userData) {
-      router.push('/');
-      return;
+    if (user && hasPermission(user, 'laporan.view')) {
+      fetchProducts();
+    } else if (user) {
+      setLoading(false);
     }
-
-    const parsedUser = JSON.parse(userData);
-    if (parsedUser.role !== 'manajer') {
-      router.push('/');
-      return;
-    }
-
-    setUser(parsedUser);
-    fetchProducts();
-  }, [router]);
+  }, [user]);
 
   const fetchProducts = async () => {
     try {
@@ -56,7 +41,7 @@ export default function LaporanStokPage() {
     }
   };
 
-  if (loading || !user) {
+  if (!user) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <p className="text-nexatech-text-muted">Memuat...</p>
@@ -64,24 +49,13 @@ export default function LaporanStokPage() {
     );
   }
 
-  const menuItems = [
-    { label: 'Dashboard', path: '/manajer/dashboard' },
-    { label: 'Verifikasi & Pembayaran', path: '/manajer/verifikasi' },
-    { label: 'Laporan Penjualan', path: '/manajer/laporan-penjualan' },
-    { label: 'Laporan Stok & Gudang', path: '/manajer/laporan-stok' },
-    { label: 'Rekap Bulanan', path: '/manajer/rekap-bulanan' },
-  ];
-
   const totalStok = products.reduce((sum, p) => sum + p.stok, 0);
   const stokKritis = products.filter(p => p.stok <= p.stok_minimum).length;
   const totalLokasiRak = new Set(products.map(p => p.lokasi_rak || 'Belum diatur')).size;
 
   return (
-    <div className="flex">
-      <Sidebar userName={user.nama} userRole={user.role} menuItems={menuItems} />
-      
-      <div className="ml-64 flex-1 p-8">
-        <div className="mb-8">
+    <AppShell user={user} requiredAny={['laporan.view']}>
+      <div className="mb-8">
           <h1 className="text-3xl font-bold text-nexatech-text-primary">
             Laporan Stok & Gudang
           </h1>
@@ -155,7 +129,6 @@ export default function LaporanStokPage() {
             </table>
           </div>
         </div>
-      </div>
-    </div>
+    </AppShell>
   );
 }
