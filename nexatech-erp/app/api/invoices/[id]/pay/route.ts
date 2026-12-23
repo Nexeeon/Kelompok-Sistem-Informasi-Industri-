@@ -15,9 +15,15 @@ export async function POST(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireActor(request, 'admin.bayar_invoice');
+  const auth = await requireActor(request, 'approval.pembayaran');
   if ('errorResponse' in auth) return auth.errorResponse;
   const { actor } = auth;
+  if (actor.role !== 'manajer') {
+    return NextResponse.json(
+      { error: 'Hanya Manajer yang berwenang melakukan pembayaran invoice.' },
+      { status: 403 }
+    );
+  }
 
   try {
     const { id } = await context.params;
@@ -73,11 +79,18 @@ export async function POST(
       return NextResponse.json({ error: 'Tanggal pembayaran wajib diisi.' }, { status: 400 });
     }
 
-    if (!paymentReference) {
-      return NextResponse.json(
-        { error: 'Nomor referensi / ID transaksi pembayaran wajib diisi.' },
-        { status: 400 }
-      );
+    let finalPaymentReference = paymentReference;
+    if (!finalPaymentReference) {
+      const prefixMap: Record<string, string> = {
+        'Transfer Bank': 'TRF',
+        'Virtual Account': 'VA',
+        QRIS: 'QRS',
+        'Kas/Tunai': 'KAS',
+      };
+      const prefix = prefixMap[paymentMethod] || 'TRF';
+      const datePart = new Date(paidAtRaw).toISOString().split('T')[0].replace(/-/g, '');
+      const code = String(Math.floor(1000 + Math.random() * 9000));
+      finalPaymentReference = `${prefix}-${datePart}-${code}`;
     }
 
     if (!(file instanceof File)) {
@@ -99,15 +112,18 @@ export async function POST(
     const { data: updated, error: updErr } = await supabaseAdmin
       .from('invoices')
       .update({
-        status: 'DIBAYAR_MENUNGGU_KONFIRMASI',
+        status: 'SUDAH_TERBAYAR',
         payment_method: paymentMethod,
         paid_amount: paidAmount,
         paid_at: paidAtIso,
-        payment_reference: paymentReference,
+        payment_reference: finalPaymentReference,
         payment_proof_url: publicUrl,
         payment_proof_path: filePath,
         paid_by: actor.id,
         paid_by_name: actor.nama,
+        confirmed_by: actor.id,
+        confirmed_by_name: actor.nama,
+        confirmed_at: nowIso,
         revision_reason: null,
         updated_at: nowIso,
       })
@@ -119,27 +135,56 @@ export async function POST(
       throw updErr || new Error('Gagal menyimpan pembayaran invoice');
     }
 
+    // Update linked restock_orders and restock_requests
+    if (invoice.restock_order_id) {
+      await supabaseAdmin
+        .from('restock_orders')
+        .update({
+          status_pembayaran: 'Lunas',
+          approved_by: actor.id,
+          approved_at: nowIso,
+        })
+        .eq('id', invoice.restock_order_id);
+    }
+
+    if (invoice.restock_request_id) {
+      await supabaseAdmin
+        .from('restock_requests')
+        .update({
+          status: 'SIAP_DITERIMA_GUDANG',
+          updated_at: nowIso,
+        })
+        .eq('id', invoice.restock_request_id);
+    }
+
     await recordAuditLog({
       actorId: actor.id,
       actorName: actor.nama,
       actorRole: actor.role,
-      action: 'PAYMENT_SUBMITTED',
+      action: 'INVOICE_PAID_AND_CONFIRMED',
       entityType: 'invoice',
       entityId: invoiceId,
       metadata: {
         invoice_number: invoice.invoice_number,
         payment_method: paymentMethod,
         paid_amount: paidAmount,
-        payment_reference: paymentReference,
+        payment_reference: finalPaymentReference,
         file_path: filePath,
       },
     });
 
     await createAppNotifications([
       {
-        targetRole: 'manajer',
-        title: `Pembayaran Invoice Menunggu Konfirmasi: ${invoice.invoice_number}`,
-        message: `Admin (${actor.nama}) telah mencatat pembayaran untuk ${invoice.invoice_number} sebesar Rp ${paidAmount.toLocaleString('id-ID')} (${paymentMethod}). Silakan periksa bukti bayar dan konfirmasi lunas.`,
+        targetRole: 'admin',
+        title: `Invoice Sudah Terbayar: ${invoice.invoice_number}`,
+        message: `Manajer (${actor.nama}) telah membayar invoice ${invoice.invoice_number} sebesar Rp ${paidAmount.toLocaleString('id-ID')} (${paymentMethod}). Resi/invoice siap dicetak.`,
+        referenceType: 'invoice',
+        referenceId: invoiceId,
+      },
+      {
+        targetRole: 'gudang',
+        title: `Pengadaan Siap Diterima Gudang: ${invoice.invoice_number}`,
+        message: `Invoice ${invoice.invoice_number} telah dibayar oleh Manajer (${actor.nama}). Barang pengadaan siap diverifikasi kedatangannya di gudang.`,
         referenceType: 'invoice',
         referenceId: invoiceId,
       },
@@ -147,7 +192,7 @@ export async function POST(
 
     return NextResponse.json({
       success: true,
-      message: `Pembayaran untuk ${invoice.invoice_number} berhasil dikirim dan menunggu konfirmasi lunas Manajer.`,
+      message: `Pembayaran untuk ${invoice.invoice_number} berhasil! Status invoice kini SUDAH TERBAYAR dan pengadaan siap diterima gudang.`,
       invoice: updated,
     });
   } catch (err: any) {

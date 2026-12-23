@@ -15,7 +15,12 @@ export default function ProofPreviewModal({
 }: ProofPreviewModalProps) {
   if (!proof) return null;
 
-  const stageLabel = proof.stage === 'PICKING' ? 'Bukti Picking Gudang' : 'Bukti Packing Gudang';
+  const stageLabel =
+    proof.stage === 'PICKING'
+      ? 'Bukti Picking Gudang'
+      : proof.stage === 'PACKING'
+      ? 'Bukti Packing Gudang'
+      : 'Bukti Penerimaan Barang';
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50 p-4">

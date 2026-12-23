@@ -50,6 +50,7 @@ export default function InvoiceManagementView({
   const [paymentRef, setPaymentRef] = useState('');
   const [paymentFile, setPaymentFile] = useState<File | null>(null);
   const [paymentPreviewUrl, setPaymentPreviewUrl] = useState<string | null>(null);
+  const [isRefManuallyEdited, setIsRefManuallyEdited] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
 
@@ -93,13 +94,28 @@ export default function InvoiceManagementView({
     };
   }, [paymentPreviewUrl]);
 
+  const generatePaymentReference = (method: string, dateStr: string, existingCode?: string) => {
+    const prefixMap: Record<string, string> = {
+      'Transfer Bank': 'TRF',
+      'Virtual Account': 'VA',
+      QRIS: 'QRS',
+      'Kas/Tunai': 'KAS',
+    };
+    const prefix = prefixMap[method] || 'TRF';
+    const cleanDate = (dateStr || new Date().toISOString().split('T')[0]).replace(/-/g, '');
+    const code = existingCode || String(Math.floor(1000 + Math.random() * 9000));
+    return `${prefix}-${cleanDate}-${code}`;
+  };
+
   const openPayModal = (inv: InvoiceWithRelations) => {
     if (paymentPreviewUrl) URL.revokeObjectURL(paymentPreviewUrl);
+    const todayStr = new Date().toISOString().split('T')[0];
     setPayTarget(inv);
     setPaymentMethod('Transfer Bank');
     setPaidAmount(String(inv.total_amount));
-    setPaidAt(new Date().toISOString().split('T')[0]);
-    setPaymentRef('');
+    setPaidAt(todayStr);
+    setPaymentRef(generatePaymentReference('Transfer Bank', todayStr));
+    setIsRefManuallyEdited(false);
     setPaymentFile(null);
     setPaymentPreviewUrl(null);
     setPayError(null);
@@ -231,8 +247,8 @@ export default function InvoiceManagementView({
     );
   }
 
-  const canPayInvoice = hasPermission(user, 'admin.bayar_invoice');
-  const canConfirmPayment = hasPermission(user, 'approval.pembayaran');
+  const canPayInvoice = user?.role === 'manajer' && hasPermission(user, 'approval.pembayaran');
+  const canConfirmPayment = user?.role === 'manajer' && hasPermission(user, 'approval.pembayaran');
 
   const filtered = invoices.filter((inv) => {
     if (statusFilter !== 'ALL' && inv.status !== statusFilter) return false;
@@ -245,12 +261,15 @@ export default function InvoiceManagementView({
     );
   });
 
-  const countWaiting = invoices.filter((i) => i.status === 'MENUNGGU_PEMBAYARAN').length;
+  const countWaiting = invoices.filter(
+    (i) => i.status === 'MENUNGGU_PEMBAYARAN' || i.status === 'REVISI_PEMBAYARAN'
+  ).length;
   const countPendingConfirm = invoices.filter(
     (i) => i.status === 'DIBAYAR_MENUNGGU_KONFIRMASI'
   ).length;
-  const countRevision = invoices.filter((i) => i.status === 'REVISI_PEMBAYARAN').length;
-  const countPaid = invoices.filter((i) => i.status === 'LUNAS').length;
+  const countPaid = invoices.filter(
+    (i) => i.status === 'SUDAH_TERBAYAR' || i.status === 'LUNAS'
+  ).length;
 
   const isPdfUrl = (url?: string | null) =>
     Boolean(url && url.toLowerCase().split('?')[0].endsWith('.pdf'));
@@ -285,21 +304,17 @@ export default function InvoiceManagementView({
         )}
 
         {/* Summary Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-8">
+          <div className="card">
+            <p className="text-sm text-nexatech-text-secondary mb-2">Total Invoice</p>
+            <p className="text-3xl font-bold text-nexatech-text-primary">{invoices.length}</p>
+          </div>
           <div className="card">
             <p className="text-sm text-nexatech-text-secondary mb-2">Menunggu Pembayaran</p>
             <p className="text-3xl font-bold text-nexatech-text-primary">{countWaiting}</p>
           </div>
           <div className="card">
-            <p className="text-sm text-nexatech-text-secondary mb-2">Menunggu Konfirmasi Manajer</p>
-            <p className="text-3xl font-bold text-nexatech-text-primary">{countPendingConfirm}</p>
-          </div>
-          <div className="card">
-            <p className="text-sm text-nexatech-text-secondary mb-2">Perlu Revisi Bukti</p>
-            <p className="text-3xl font-bold text-nexatech-text-primary">{countRevision}</p>
-          </div>
-          <div className="card">
-            <p className="text-sm text-nexatech-text-secondary mb-2">Lunas (Siap Diterima Gudang)</p>
+            <p className="text-sm text-nexatech-text-secondary mb-2">Sudah Terbayar</p>
             <p className="text-3xl font-bold text-nexatech-text-primary">{countPaid}</p>
           </div>
         </div>
@@ -309,10 +324,11 @@ export default function InvoiceManagementView({
           <div className="flex flex-wrap gap-2">
             {[
               { key: 'ALL', label: `Semua (${invoices.length})` },
-              { key: 'MENUNGGU_PEMBAYARAN', label: `Menunggu Bayar (${countWaiting})` },
-              { key: 'DIBAYAR_MENUNGGU_KONFIRMASI', label: `Menunggu Konfirmasi (${countPendingConfirm})` },
-              { key: 'REVISI_PEMBAYARAN', label: `Revisi (${countRevision})` },
-              { key: 'LUNAS', label: `Lunas (${countPaid})` },
+              { key: 'MENUNGGU_PEMBAYARAN', label: `Menunggu Pembayaran (${countWaiting})` },
+              { key: 'SUDAH_TERBAYAR', label: `Sudah Terbayar (${countPaid})` },
+              ...(countPendingConfirm > 0
+                ? [{ key: 'DIBAYAR_MENUNGGU_KONFIRMASI', label: `Legacy Menunggu Konfirmasi (${countPendingConfirm})` }]
+                : []),
             ].map((tab) => (
               <button
                 key={tab.key}
@@ -698,7 +714,14 @@ export default function InvoiceManagementView({
                   <label className="block text-sm font-medium mb-1">Metode Pembayaran *</label>
                   <select
                     value={paymentMethod}
-                    onChange={(e) => setPaymentMethod(e.target.value)}
+                    onChange={(e) => {
+                      const nextMethod = e.target.value;
+                      setPaymentMethod(nextMethod);
+                      if (!isRefManuallyEdited) {
+                        const existingCode = paymentRef.split('-')[2];
+                        setPaymentRef(generatePaymentReference(nextMethod, paidAt, existingCode));
+                      }
+                    }}
                     disabled={paying}
                     className="input-field bg-white text-sm"
                   >
@@ -713,7 +736,14 @@ export default function InvoiceManagementView({
                   <input
                     type="date"
                     value={paidAt}
-                    onChange={(e) => setPaidAt(e.target.value)}
+                    onChange={(e) => {
+                      const nextDate = e.target.value;
+                      setPaidAt(nextDate);
+                      if (!isRefManuallyEdited) {
+                        const existingCode = paymentRef.split('-')[2];
+                        setPaymentRef(generatePaymentReference(paymentMethod, nextDate, existingCode));
+                      }
+                    }}
                     disabled={paying}
                     className="input-field text-sm"
                     required
@@ -735,11 +765,27 @@ export default function InvoiceManagementView({
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium mb-1">No. Referensi / ID Transaksi *</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-sm font-medium">No. Referensi / ID Transaksi *</label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsRefManuallyEdited(false);
+                        setPaymentRef(generatePaymentReference(paymentMethod, paidAt));
+                      }}
+                      disabled={paying}
+                      className="text-[11px] font-medium px-2 py-0.5 rounded border border-nexatech-border bg-neutral-50 hover:bg-neutral-100 text-nexatech-text-primary"
+                    >
+                      Generate Ulang
+                    </button>
+                  </div>
                   <input
                     type="text"
                     value={paymentRef}
-                    onChange={(e) => setPaymentRef(e.target.value)}
+                    onChange={(e) => {
+                      setIsRefManuallyEdited(true);
+                      setPaymentRef(e.target.value);
+                    }}
                     disabled={paying}
                     placeholder="Contoh: TRF-20261223-8891"
                     className="input-field text-sm font-mono"

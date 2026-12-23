@@ -6,6 +6,7 @@ const STATUS_LABELS: Record<string, string> = {
   MENUNGGU_PEMBAYARAN: 'MENUNGGU PEMBAYARAN',
   DIBAYAR_MENUNGGU_KONFIRMASI: 'DIBAYAR (MENUNGGU KONFIRMASI)',
   REVISI_PEMBAYARAN: 'REVISI PEMBAYARAN',
+  SUDAH_TERBAYAR: 'SUDAH TERBAYAR',
   LUNAS: 'LUNAS',
   DITOLAK: 'DITOLAK',
   SIAP_DITERIMA_GUDANG: 'SIAP DITERIMA GUDANG',
@@ -17,7 +18,8 @@ export default function StatusBadge({ status }: StatusBadgeProps) {
     const statusLower = status.toLowerCase();
 
     // Monochrome badges for new Invoice & Restock states
-    if (upper === 'LUNAS') return 'bg-neutral-900 text-white border border-neutral-900';
+    if (upper === 'LUNAS' || upper === 'SUDAH_TERBAYAR')
+      return 'bg-neutral-900 text-white border border-neutral-900';
     if (upper === 'DIBAYAR_MENUNGGU_KONFIRMASI')
       return 'bg-neutral-700 text-white border border-neutral-700';
     if (upper === 'MENUNGGU_PEMBAYARAN')

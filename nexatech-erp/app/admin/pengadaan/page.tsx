@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import AppShell from '@/components/AppShell';
 import StatusBadge from '@/components/StatusBadge';
+import ProofPreviewModal from '@/components/ProofPreviewModal';
+import { OrderFulfillmentProof } from '@/lib/supabase';
 import { useAuthSession } from '@/lib/useAuthSession';
 import { hasPermission } from '@/lib/permissions';
 
@@ -82,6 +84,7 @@ export default function PengadaanPage() {
 
   // Detail PO modal
   const [detailOrder, setDetailOrder] = useState<RestockOrder | null>(null);
+  const [previewProof, setPreviewProof] = useState<{ proof: OrderFulfillmentProof; orderNumber: string } | null>(null);
 
   useEffect(() => {
     if (user && hasPermission(user, 'admin.pengadaan')) {
@@ -439,7 +442,44 @@ export default function PengadaanPage() {
                         <StatusBadge status={order.status_pembayaran} />
                       </td>
                       <td>
-                        <StatusBadge status={order.status_pengiriman} />
+                        <div className="space-y-1">
+                          <StatusBadge status={order.status_pengiriman} />
+                          {(order as any).receiving_proof && (
+                            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                              <span className="inline-block px-2 py-0.5 text-[10px] font-mono uppercase border border-nexatech-border bg-neutral-100 text-nexatech-text-primary rounded">
+                                {(order as any).receiving_proof.condition_status === 'BAGUS'
+                                  ? 'Bagus'
+                                  : (order as any).receiving_proof.condition_status === 'RUSAK_RETUR'
+                                  ? 'Rusak - Retur'
+                                  : 'Sebagian Rusak'}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const rp = (order as any).receiving_proof;
+                                  setPreviewProof({
+                                    orderNumber: order.no_po,
+                                    proof: {
+                                      id: rp.id,
+                                      sales_order_id: order.id,
+                                      stage: 'RECEIVING' as any,
+                                      photo_url: rp.photo_url,
+                                      file_path: rp.storage_path || '',
+                                      is_latest: true,
+                                      notes: rp.notes,
+                                      uploaded_by: rp.uploaded_by,
+                                      uploaded_by_name: rp.uploaded_by_name,
+                                      created_at: rp.created_at,
+                                    },
+                                  });
+                                }}
+                                className="text-[11px] underline text-nexatech-text-primary hover:text-nexatech-text-muted"
+                              >
+                                Lihat Foto
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </td>
                       <td>
                         <div className="flex gap-2">
@@ -663,6 +703,12 @@ export default function PengadaanPage() {
           </div>
         </div>
       )}
+
+      <ProofPreviewModal
+        proof={previewProof?.proof || null}
+        orderNumber={previewProof?.orderNumber}
+        onClose={() => setPreviewProof(null)}
+      />
     </AppShell>
   );
 }

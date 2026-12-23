@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import AppShell from '@/components/AppShell';
 import StatusBadge from '@/components/StatusBadge';
+import ProofPreviewModal from '@/components/ProofPreviewModal';
+import { OrderFulfillmentProof } from '@/lib/supabase';
 import ManagerAuthorizeModal, {
   AuthorizeOrderTarget,
 } from '@/components/ManagerAuthorizeModal';
@@ -32,6 +34,7 @@ export default function VerifikasiPage() {
   const [orders, setOrders] = useState<RestockOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [previewProof, setPreviewProof] = useState<{ proof: OrderFulfillmentProof; orderNumber: string } | null>(null);
   const [modalState, setModalState] = useState<{
     order: AuthorizeOrderTarget;
     mode: 'authorize' | 'reject';
@@ -179,7 +182,44 @@ export default function VerifikasiPage() {
                       )}
                     </td>
                     <td>
-                      <StatusBadge status={order.status_pengiriman} />
+                      <div className="space-y-1">
+                        <StatusBadge status={order.status_pengiriman} />
+                        {(order as any).receiving_proof && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                            <span className="inline-block px-2 py-0.5 text-[10px] font-mono uppercase border border-nexatech-border bg-neutral-100 text-nexatech-text-primary rounded">
+                              {(order as any).receiving_proof.condition_status === 'BAGUS'
+                                ? 'Bagus'
+                                : (order as any).receiving_proof.condition_status === 'RUSAK_RETUR'
+                                ? 'Rusak - Retur'
+                                : 'Sebagian Rusak'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const rp = (order as any).receiving_proof;
+                                setPreviewProof({
+                                  orderNumber: order.no_po,
+                                  proof: {
+                                    id: rp.id,
+                                    sales_order_id: order.id,
+                                    stage: 'RECEIVING' as any,
+                                    photo_url: rp.photo_url,
+                                    file_path: rp.storage_path || '',
+                                    is_latest: true,
+                                    notes: rp.notes,
+                                    uploaded_by: rp.uploaded_by,
+                                    uploaded_by_name: rp.uploaded_by_name,
+                                    created_at: rp.created_at,
+                                  },
+                                });
+                              }}
+                              className="text-[11px] underline text-nexatech-text-primary hover:text-nexatech-text-muted"
+                            >
+                              Lihat Foto
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </td>
                     <td>
                       {order.status_pembayaran === 'Menunggu' && !order.latest_invoice ? (
@@ -228,6 +268,12 @@ export default function VerifikasiPage() {
           setFeedback({ type: 'success', message: msg });
           fetchOrders();
         }}
+      />
+
+      <ProofPreviewModal
+        proof={previewProof?.proof || null}
+        orderNumber={previewProof?.orderNumber}
+        onClose={() => setPreviewProof(null)}
       />
     </AppShell>
   );

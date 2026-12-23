@@ -57,6 +57,24 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    const orderIds = (rawOrders || []).map((o: any) => o.id).filter(Boolean);
+    const proofMap = new Map<number, any>();
+    if (orderIds.length > 0) {
+      const { data: proofRows, error: proofErr } = await supabaseAdmin
+        .from('receiving_proofs')
+        .select('*')
+        .in('restock_order_id', orderIds)
+        .order('created_at', { ascending: false });
+
+      if (!proofErr && proofRows) {
+        for (const p of proofRows) {
+          if (!proofMap.has(p.restock_order_id)) {
+            proofMap.set(p.restock_order_id, p);
+          }
+        }
+      }
+    }
+
     const orders = (rawOrders || []).map((o: any) => ({
       ...o,
       total_biaya: Number(o.total_biaya || 0),
@@ -64,6 +82,7 @@ export async function GET(request: NextRequest) {
       nama_produk: o.products?.nama_produk || '-',
       nama_supplier: o.suppliers?.nama_supplier || '-',
       latest_invoice: o.latest_invoice_id ? invoiceMap.get(o.latest_invoice_id) || null : null,
+      receiving_proof: proofMap.get(o.id) || null,
     }));
 
     return NextResponse.json({ success: true, orders });

@@ -50,8 +50,12 @@ export default function BarangMasukPage() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'ready' | 'pending_payment' | 'received' | 'all' | 'returns'>('ready');
   const [selectedPO, setSelectedPO] = useState<PurchaseOrder | null>(null);
-  const [receivedQty, setReceivedQty] = useState<string>('');
+  const [conditionStatus, setConditionStatus] = useState<'BAGUS' | 'RUSAK_RETUR' | 'SEBAGIAN_RUSAK'>('BAGUS');
+  const [goodQty, setGoodQty] = useState<string>('');
+  const [damagedQty, setDamagedQty] = useState<string>('0');
   const [catatan, setCatatan] = useState<string>('');
+  const [proofFile, setProofFile] = useState<File | null>(null);
+  const [proofPreviewUrl, setProofPreviewUrl] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -91,8 +95,48 @@ export default function BarangMasukPage() {
 
   const openVerifyModal = (po: PurchaseOrder) => {
     setSelectedPO(po);
-    setReceivedQty(String(po.qty));
+    setConditionStatus('BAGUS');
+    setGoodQty(String(po.qty));
+    setDamagedQty('0');
     setCatatan('');
+    if (proofPreviewUrl) URL.revokeObjectURL(proofPreviewUrl);
+    setProofFile(null);
+    setProofPreviewUrl(null);
+    setFeedback(null);
+  };
+
+  const handleConditionChange = (next: 'BAGUS' | 'RUSAK_RETUR' | 'SEBAGIAN_RUSAK') => {
+    setConditionStatus(next);
+    if (!selectedPO) return;
+    if (next === 'BAGUS') {
+      setGoodQty(String(selectedPO.qty));
+      setDamagedQty('0');
+    } else if (next === 'RUSAK_RETUR') {
+      setGoodQty('0');
+      setDamagedQty(String(selectedPO.qty));
+    } else {
+      const half = Math.max(1, Math.floor(selectedPO.qty / 2));
+      const rem = Math.max(1, selectedPO.qty - half);
+      setGoodQty(String(half));
+      setDamagedQty(String(rem));
+    }
+  };
+
+  const handleProofFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!allowed.includes(file.type)) {
+      setFeedback({ type: 'error', message: 'Format foto harus JPG, PNG, atau WEBP.' });
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setFeedback({ type: 'error', message: 'Ukuran foto maksimal 5 MB.' });
+      return;
+    }
+    if (proofPreviewUrl) URL.revokeObjectURL(proofPreviewUrl);
+    setProofFile(file);
+    setProofPreviewUrl(URL.createObjectURL(file));
     setFeedback(null);
   };
 
@@ -100,9 +144,31 @@ export default function BarangMasukPage() {
     e.preventDefault();
     if (!selectedPO || !user) return;
 
-    const qtyNum = Number(receivedQty);
-    if (!qtyNum || qtyNum <= 0) {
-      setFeedback({ type: 'error', message: 'Jumlah barang diterima harus lebih dari 0' });
+    const goodNum = Number(goodQty || 0);
+    const damagedNum = Number(damagedQty || 0);
+
+    if (!proofFile) {
+      setFeedback({ type: 'error', message: 'Foto bukti kondisi barang wajib diunggah.' });
+      return;
+    }
+
+    if ((conditionStatus === 'RUSAK_RETUR' || conditionStatus === 'SEBAGIAN_RUSAK') && !catatan.trim()) {
+      setFeedback({ type: 'error', message: 'Catatan / alasan kerusakan wajib diisi.' });
+      return;
+    }
+
+    if (conditionStatus === 'BAGUS' && goodNum <= 0) {
+      setFeedback({ type: 'error', message: 'Jumlah barang bagus harus lebih dari 0.' });
+      return;
+    }
+
+    if (conditionStatus === 'RUSAK_RETUR' && damagedNum <= 0) {
+      setFeedback({ type: 'error', message: 'Jumlah barang rusak harus lebih dari 0.' });
+      return;
+    }
+
+    if (conditionStatus === 'SEBAGIAN_RUSAK' && (goodNum <= 0 || damagedNum <= 0)) {
+      setFeedback({ type: 'error', message: 'Jumlah bagus dan rusak masing-masing harus lebih dari 0.' });
       return;
     }
 
@@ -110,23 +176,27 @@ export default function BarangMasukPage() {
     setFeedback(null);
 
     try {
+      const formData = new FormData();
+      formData.append('restockId', String(selectedPO.id));
+      formData.append('productId', String(selectedPO.product_id));
+      formData.append('conditionStatus', conditionStatus);
+      formData.append('goodQty', String(goodNum));
+      formData.append('damagedQty', String(damagedNum));
+      formData.append('catatan', catatan.trim());
+      formData.append('photo', proofFile);
+
       const response = await fetch('/api/gudang/verify-arrival', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          restockId: selectedPO.id,
-          productId: selectedPO.product_id,
-          qty: selectedPO.qty,
-          receivedQty: qtyNum,
-          catatan,
-          userId: user.id,
-        }),
+        body: formData,
       });
 
       const result = await response.json();
       if (response.ok) {
         setFeedback({ type: 'success', message: result.message || 'Barang masuk berhasil diverifikasi' });
         setSelectedPO(null);
+        if (proofPreviewUrl) URL.revokeObjectURL(proofPreviewUrl);
+        setProofFile(null);
+        setProofPreviewUrl(null);
         fetchPurchaseOrders();
       } else {
         setFeedback({ type: 'error', message: result.error || 'Gagal verifikasi barang masuk' });
@@ -494,31 +564,140 @@ export default function BarangMasukPage() {
               <form onSubmit={handleConfirmArrival} className="space-y-4">
                 <div>
                   <label className="block text-sm font-medium text-nexatech-text-primary mb-1.5">
-                    Jumlah Barang Diterima (Fisik)
+                    Kondisi Barang Diterima
                   </label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={receivedQty}
-                    onChange={(e) => setReceivedQty(e.target.value)}
-                    className="input-field"
-                    required
-                  />
+                  <select
+                    value={conditionStatus}
+                    onChange={(e) => handleConditionChange(e.target.value as any)}
+                    className="input-field text-sm"
+                  >
+                    <option value="BAGUS">Bagus (Diterima &amp; Masuk Stok)</option>
+                    <option value="RUSAK_RETUR">Rusak &amp; Ingin Dikembalikan (Retur)</option>
+                    <option value="SEBAGIAN_RUSAK">Sebagian Rusak (Sebagian Masuk Stok &amp; Retur)</option>
+                  </select>
+                </div>
+
+                {conditionStatus === 'BAGUS' && (
+                  <div>
+                    <label className="block text-sm font-medium text-nexatech-text-primary mb-1.5">
+                      Jumlah Barang Bagus (Masuk Stok)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={goodQty}
+                      onChange={(e) => setGoodQty(e.target.value)}
+                      className="input-field"
+                      required
+                    />
+                    <p className="text-xs text-nexatech-text-muted mt-1">
+                      Stok produk di sistem akan otomatis bertambah sejumlah ini.
+                    </p>
+                  </div>
+                )}
+
+                {conditionStatus === 'RUSAK_RETUR' && (
+                  <div>
+                    <label className="block text-sm font-medium text-nexatech-text-primary mb-1.5">
+                      Jumlah Barang Rusak (Dicatat ke Retur)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={damagedQty}
+                      onChange={(e) => setDamagedQty(e.target.value)}
+                      className="input-field"
+                      required
+                    />
+                    <p className="text-xs text-nexatech-text-muted mt-1">
+                      Barang rusak tidak akan menambah stok aktif dan otomatis diteruskan ke daftar retur.
+                    </p>
+                  </div>
+                )}
+
+                {conditionStatus === 'SEBAGIAN_RUSAK' && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-nexatech-text-primary mb-1">
+                        Jumlah Bagus (Masuk Stok)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={goodQty}
+                        onChange={(e) => setGoodQty(e.target.value)}
+                        className="input-field"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-nexatech-text-primary mb-1">
+                        Jumlah Rusak (Retur)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={damagedQty}
+                        onChange={(e) => setDamagedQty(e.target.value)}
+                        className="input-field"
+                        required
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-sm font-medium text-nexatech-text-primary mb-1.5">
+                    Foto Bukti Kondisi Barang (Wajib)
+                  </label>
+                  {proofPreviewUrl ? (
+                    <div className="space-y-2">
+                      <img
+                        src={proofPreviewUrl}
+                        alt="Preview bukti kondisi barang"
+                        className="w-full max-h-40 object-contain rounded border border-nexatech-border bg-neutral-50"
+                      />
+                      <label className="btn-secondary text-xs px-3 py-1.5 inline-block cursor-pointer">
+                        Ganti Foto
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          onChange={handleProofFileChange}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  ) : (
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleProofFileChange}
+                      className="input-field text-xs"
+                      required
+                    />
+                  )}
                   <p className="text-xs text-nexatech-text-muted mt-1">
-                    Stok produk di sistem akan otomatis bertambah sejumlah ini.
+                    Format: JPG, PNG, atau WEBP. Maksimal 5 MB.
                   </p>
                 </div>
 
                 <div>
                   <label className="block text-sm font-medium text-nexatech-text-primary mb-1.5">
-                    Catatan Penerimaan (Opsional)
+                    {conditionStatus === 'BAGUS'
+                      ? 'Catatan Penerimaan (Opsional)'
+                      : 'Alasan / Catatan Kerusakan (Wajib)'}
                   </label>
                   <textarea
                     rows={2}
                     value={catatan}
                     onChange={(e) => setCatatan(e.target.value)}
-                    placeholder="Contoh: Kondisi segel baik, sesuai surat jalan"
+                    placeholder={
+                      conditionStatus === 'BAGUS'
+                        ? 'Contoh: Kondisi segel baik, sesuai surat jalan'
+                        : 'Jelaskan detail kerusakan barang untuk proses retur...'
+                    }
                     className="input-field text-sm"
+                    required={conditionStatus !== 'BAGUS'}
                   />
                 </div>
 
@@ -535,7 +714,11 @@ export default function BarangMasukPage() {
                     disabled={submitting}
                     className="btn-primary flex-1"
                   >
-                    {submitting ? 'Menyimpan...' : 'Konfirmasi & Tambah Stok'}
+                    {submitting
+                      ? 'Mengunggah & Menyimpan...'
+                      : conditionStatus === 'RUSAK_RETUR'
+                      ? 'Konfirmasi & Catat Retur'
+                      : 'Konfirmasi Verifikasi'}
                   </button>
                 </div>
               </form>
