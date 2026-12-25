@@ -251,7 +251,13 @@ export default function InvoiceManagementView({
   const canConfirmPayment = user?.role === 'manajer' && hasPermission(user, 'approval.pembayaran');
 
   const filtered = invoices.filter((inv) => {
-    if (statusFilter !== 'ALL' && inv.status !== statusFilter) return false;
+    if (statusFilter === 'SUDAH_TERBAYAR') {
+      if (inv.status !== 'SUDAH_TERBAYAR' && inv.status !== 'LUNAS') return false;
+    } else if (statusFilter === 'MENUNGGU_PEMBAYARAN') {
+      if (inv.status !== 'MENUNGGU_PEMBAYARAN' && inv.status !== 'REVISI_PEMBAYARAN') return false;
+    } else if (statusFilter !== 'ALL' && inv.status !== statusFilter) {
+      return false;
+    }
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
     return (
@@ -270,6 +276,7 @@ export default function InvoiceManagementView({
   const countPaid = invoices.filter(
     (i) => i.status === 'SUDAH_TERBAYAR' || i.status === 'LUNAS'
   ).length;
+  const countRefund = invoices.filter((i) => i.status === 'PENGEMBALIAN_DANA').length;
 
   const isPdfUrl = (url?: string | null) =>
     Boolean(url && url.toLowerCase().split('?')[0].endsWith('.pdf'));
@@ -306,16 +313,16 @@ export default function InvoiceManagementView({
         {/* Summary Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-8">
           <div className="card">
-            <p className="text-sm text-nexatech-text-secondary mb-2">Total Invoice</p>
-            <p className="text-3xl font-bold text-nexatech-text-primary">{invoices.length}</p>
-          </div>
-          <div className="card">
             <p className="text-sm text-nexatech-text-secondary mb-2">Menunggu Pembayaran</p>
             <p className="text-3xl font-bold text-nexatech-text-primary">{countWaiting}</p>
           </div>
           <div className="card">
             <p className="text-sm text-nexatech-text-secondary mb-2">Sudah Terbayar</p>
             <p className="text-3xl font-bold text-nexatech-text-primary">{countPaid}</p>
+          </div>
+          <div className="card">
+            <p className="text-sm text-nexatech-text-secondary mb-2">Pengembalian Dana</p>
+            <p className="text-3xl font-bold text-nexatech-text-primary">{countRefund}</p>
           </div>
         </div>
 
@@ -326,6 +333,7 @@ export default function InvoiceManagementView({
               { key: 'ALL', label: `Semua (${invoices.length})` },
               { key: 'MENUNGGU_PEMBAYARAN', label: `Menunggu Pembayaran (${countWaiting})` },
               { key: 'SUDAH_TERBAYAR', label: `Sudah Terbayar (${countPaid})` },
+              { key: 'PENGEMBALIAN_DANA', label: `Pengembalian Dana (${countRefund})` },
               ...(countPendingConfirm > 0
                 ? [{ key: 'DIBAYAR_MENUNGGU_KONFIRMASI', label: `Legacy Menunggu Konfirmasi (${countPendingConfirm})` }]
                 : []),

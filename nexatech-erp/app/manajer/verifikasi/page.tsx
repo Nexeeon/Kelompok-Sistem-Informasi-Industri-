@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import AppShell from '@/components/AppShell';
 import StatusBadge from '@/components/StatusBadge';
 import ProofPreviewModal from '@/components/ProofPreviewModal';
+import ProcurementReturnsPanel from '@/components/ProcurementReturnsPanel';
 import { OrderFulfillmentProof } from '@/lib/supabase';
 import ManagerAuthorizeModal, {
   AuthorizeOrderTarget,
@@ -275,6 +276,8 @@ export default function VerifikasiPage() {
         orderNumber={previewProof?.orderNumber}
         onClose={() => setPreviewProof(null)}
       />
+
+      <ProcurementReturnsPanel mode="manajer" onUpdated={fetchOrders} />
     </AppShell>
   );
 }

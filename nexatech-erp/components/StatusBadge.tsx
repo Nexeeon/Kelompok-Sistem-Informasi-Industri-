@@ -7,7 +7,12 @@ const STATUS_LABELS: Record<string, string> = {
   DIBAYAR_MENUNGGU_KONFIRMASI: 'DIBAYAR (MENUNGGU KONFIRMASI)',
   REVISI_PEMBAYARAN: 'REVISI PEMBAYARAN',
   SUDAH_TERBAYAR: 'SUDAH TERBAYAR',
-  LUNAS: 'LUNAS',
+  LUNAS: 'SUDAH TERBAYAR',
+  PENGEMBALIAN_DANA: 'PENGEMBALIAN DANA',
+  PERLU_PENGEMBALIAN: 'PERLU PENGEMBALIAN',
+  MENUNGGU_RESPON_PEMASOK: 'MENUNGGU RESPON PEMASOK',
+  PENGIRIMAN_ULANG: 'PENGIRIMAN ULANG',
+  REFUND_DITERIMA_MANAJER: 'REFUND DITERIMA MANAJER',
   DITOLAK: 'DITOLAK',
   SIAP_DITERIMA_GUDANG: 'SIAP DITERIMA GUDANG',
 };
@@ -24,7 +29,12 @@ export default function StatusBadge({ status }: StatusBadgeProps) {
       return 'bg-neutral-700 text-white border border-neutral-700';
     if (upper === 'MENUNGGU_PEMBAYARAN')
       return 'bg-white text-neutral-800 border border-dashed border-neutral-500';
-    if (upper === 'REVISI_PEMBAYARAN' || upper === 'DITOLAK')
+    if (upper === 'REVISI_PEMBAYARAN' || upper === 'DITOLAK' || upper === 'PENGEMBALIAN_DANA' || upper === 'PERLU_PENGEMBALIAN')
+      return 'bg-neutral-200 text-neutral-900 border border-neutral-500';
+    if (upper === 'REFUND_DITERIMA_MANAJER')
+      return 'bg-neutral-900 text-white border border-neutral-900';
+    if (upper === 'MENUNGGU_RESPON_PEMASOK' || upper === 'PENGIRIMAN_ULANG')
+      return 'bg-neutral-100 text-neutral-800 border border-neutral-400';
       return 'bg-neutral-100 text-neutral-900 border-2 border-neutral-900 font-semibold';
     if (upper === 'SIAP_DITERIMA_GUDANG')
       return 'bg-neutral-800 text-white border border-neutral-800';

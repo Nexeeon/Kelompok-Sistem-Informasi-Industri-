@@ -183,7 +183,7 @@ export const ALL_MENU_ITEMS: NavItemConfig[] = [
 
   // Gudang
   { label: 'Dashboard', path: '/gudang/dashboard', requiredAny: ['dashboard.gudang'], roleGroup: 'gudang' },
-  { label: 'Antrean Packing', path: '/gudang/packing', requiredAny: ['gudang.picking', 'gudang.packing', 'gudang.upload_bukti'], roleGroup: 'gudang' },
+  { label: 'Picking & Packing', path: '/gudang/packing', requiredAny: ['gudang.picking', 'gudang.packing', 'gudang.upload_bukti'], roleGroup: 'gudang' },
   { label: 'Verifikasi Barang Masuk', path: '/gudang/barang-masuk', requiredAny: ['gudang.receiving', 'gudang.retur'], roleGroup: 'gudang' },
   { label: 'Data Stok & Lokasi Rak', path: '/gudang/stok', requiredAny: ['gudang.tabel_stok'], roleGroup: 'gudang' },
   { label: 'Penyesuaian Stok', path: '/gudang/penyesuaian', requiredAny: ['gudang.penyesuaian_stok'], roleGroup: 'gudang' },

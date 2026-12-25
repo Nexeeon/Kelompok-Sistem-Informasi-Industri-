@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import AppShell from '@/components/AppShell';
 import StatusBadge from '@/components/StatusBadge';
 import ProofPreviewModal from '@/components/ProofPreviewModal';
+import ProcurementReturnsPanel from '@/components/ProcurementReturnsPanel';
 import { OrderFulfillmentProof } from '@/lib/supabase';
 import { useAuthSession } from '@/lib/useAuthSession';
 import { hasPermission } from '@/lib/permissions';
@@ -709,6 +710,8 @@ export default function PengadaanPage() {
         orderNumber={previewProof?.orderNumber}
         onClose={() => setPreviewProof(null)}
       />
+
+      <ProcurementReturnsPanel mode="admin" onUpdated={fetchAllData} />
     </AppShell>
   );
 }

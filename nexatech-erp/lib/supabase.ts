@@ -43,6 +43,7 @@ export type InvoiceStatus =
   | 'DIBAYAR_MENUNGGU_KONFIRMASI'
   | 'REVISI_PEMBAYARAN'
   | 'SUDAH_TERBAYAR'
+  | 'PENGEMBALIAN_DANA'
   | 'LUNAS'
   | 'DITOLAK';
 

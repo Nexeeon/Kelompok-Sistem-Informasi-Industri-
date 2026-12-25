@@ -50,7 +50,7 @@ export default function BarangMasukPage() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'ready' | 'pending_payment' | 'received' | 'all' | 'returns'>('ready');
   const [selectedPO, setSelectedPO] = useState<PurchaseOrder | null>(null);
-  const [conditionStatus, setConditionStatus] = useState<'BAGUS' | 'RUSAK_RETUR' | 'SEBAGIAN_RUSAK'>('BAGUS');
+  const [conditionStatus, setConditionStatus] = useState<'BAGUS' | 'RUSAK' | 'HILANG' | 'SEBAGIAN'>('BAGUS');
   const [goodQty, setGoodQty] = useState<string>('');
   const [damagedQty, setDamagedQty] = useState<string>('0');
   const [catatan, setCatatan] = useState<string>('');
@@ -105,13 +105,13 @@ export default function BarangMasukPage() {
     setFeedback(null);
   };
 
-  const handleConditionChange = (next: 'BAGUS' | 'RUSAK_RETUR' | 'SEBAGIAN_RUSAK') => {
+  const handleConditionChange = (next: 'BAGUS' | 'RUSAK' | 'HILANG' | 'SEBAGIAN') => {
     setConditionStatus(next);
     if (!selectedPO) return;
     if (next === 'BAGUS') {
       setGoodQty(String(selectedPO.qty));
       setDamagedQty('0');
-    } else if (next === 'RUSAK_RETUR') {
+    } else if (next === 'RUSAK' || next === 'HILANG') {
       setGoodQty('0');
       setDamagedQty(String(selectedPO.qty));
     } else {
@@ -147,13 +147,13 @@ export default function BarangMasukPage() {
     const goodNum = Number(goodQty || 0);
     const damagedNum = Number(damagedQty || 0);
 
-    if (!proofFile) {
+    if (conditionStatus !== 'HILANG' && !proofFile) {
       setFeedback({ type: 'error', message: 'Foto bukti kondisi barang wajib diunggah.' });
       return;
     }
 
-    if ((conditionStatus === 'RUSAK_RETUR' || conditionStatus === 'SEBAGIAN_RUSAK') && !catatan.trim()) {
-      setFeedback({ type: 'error', message: 'Catatan / alasan kerusakan wajib diisi.' });
+    if (conditionStatus !== 'BAGUS' && !catatan.trim()) {
+      setFeedback({ type: 'error', message: 'Catatan / alasan kerusakan atau kehilangan wajib diisi.' });
       return;
     }
 
@@ -162,13 +162,13 @@ export default function BarangMasukPage() {
       return;
     }
 
-    if (conditionStatus === 'RUSAK_RETUR' && damagedNum <= 0) {
-      setFeedback({ type: 'error', message: 'Jumlah barang rusak harus lebih dari 0.' });
+    if ((conditionStatus === 'RUSAK' || conditionStatus === 'HILANG') && damagedNum <= 0) {
+      setFeedback({ type: 'error', message: 'Jumlah barang bermasalah harus lebih dari 0.' });
       return;
     }
 
-    if (conditionStatus === 'SEBAGIAN_RUSAK' && (goodNum <= 0 || damagedNum <= 0)) {
-      setFeedback({ type: 'error', message: 'Jumlah bagus dan rusak masing-masing harus lebih dari 0.' });
+    if (conditionStatus === 'SEBAGIAN' && (goodNum <= 0 || damagedNum <= 0)) {
+      setFeedback({ type: 'error', message: 'Jumlah bagus dan bermasalah masing-masing harus lebih dari 0.' });
       return;
     }
 
@@ -183,7 +183,7 @@ export default function BarangMasukPage() {
       formData.append('goodQty', String(goodNum));
       formData.append('damagedQty', String(damagedNum));
       formData.append('catatan', catatan.trim());
-      formData.append('photo', proofFile);
+      if (proofFile) formData.append('photo', proofFile);
 
       const response = await fetch('/api/gudang/verify-arrival', {
         method: 'POST',
@@ -572,8 +572,9 @@ export default function BarangMasukPage() {
                     className="input-field text-sm"
                   >
                     <option value="BAGUS">Bagus (Diterima &amp; Masuk Stok)</option>
-                    <option value="RUSAK_RETUR">Rusak &amp; Ingin Dikembalikan (Retur)</option>
-                    <option value="SEBAGIAN_RUSAK">Sebagian Rusak (Sebagian Masuk Stok &amp; Retur)</option>
+                    <option value="RUSAK">Rusak (Perlu Pengembalian ke Pemasok)</option>
+                    <option value="HILANG">Hilang / Kurang (Perlu Pengembalian ke Pemasok)</option>
+                    <option value="SEBAGIAN">Sebagian Rusak/Hilang (Sebagian Masuk Stok)</option>
                   </select>
                 </div>
 
@@ -596,10 +597,10 @@ export default function BarangMasukPage() {
                   </div>
                 )}
 
-                {conditionStatus === 'RUSAK_RETUR' && (
+                {(conditionStatus === 'RUSAK' || conditionStatus === 'HILANG') && (
                   <div>
                     <label className="block text-sm font-medium text-nexatech-text-primary mb-1.5">
-                      Jumlah Barang Rusak (Dicatat ke Retur)
+                      Jumlah Barang {conditionStatus === 'HILANG' ? 'Hilang' : 'Rusak'} (Diteruskan ke Pengembalian)
                     </label>
                     <input
                       type="number"
@@ -610,12 +611,12 @@ export default function BarangMasukPage() {
                       required
                     />
                     <p className="text-xs text-nexatech-text-muted mt-1">
-                      Barang rusak tidak akan menambah stok aktif dan otomatis diteruskan ke daftar retur.
+                      Barang bermasalah tidak akan menambah stok aktif dan diteruskan ke Admin untuk pengembalian ke pemasok.
                     </p>
                   </div>
                 )}
 
-                {conditionStatus === 'SEBAGIAN_RUSAK' && (
+                {conditionStatus === 'SEBAGIAN' && (
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-medium text-nexatech-text-primary mb-1">
@@ -632,7 +633,7 @@ export default function BarangMasukPage() {
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-nexatech-text-primary mb-1">
-                        Jumlah Rusak (Retur)
+                        Jumlah Rusak/Hilang (Retur)
                       </label>
                       <input
                         type="number"
@@ -648,7 +649,7 @@ export default function BarangMasukPage() {
 
                 <div>
                   <label className="block text-sm font-medium text-nexatech-text-primary mb-1.5">
-                    Foto Bukti Kondisi Barang (Wajib)
+                    Foto Bukti Kondisi Barang {conditionStatus === 'HILANG' ? '(Opsional)' : '(Wajib)'}
                   </label>
                   {proofPreviewUrl ? (
                     <div className="space-y-2">
@@ -673,7 +674,7 @@ export default function BarangMasukPage() {
                       accept="image/jpeg,image/png,image/webp"
                       onChange={handleProofFileChange}
                       className="input-field text-xs"
-                      required
+                      required={conditionStatus !== 'HILANG'}
                     />
                   )}
                   <p className="text-xs text-nexatech-text-muted mt-1">
@@ -716,8 +717,8 @@ export default function BarangMasukPage() {
                   >
                     {submitting
                       ? 'Mengunggah & Menyimpan...'
-                      : conditionStatus === 'RUSAK_RETUR'
-                      ? 'Konfirmasi & Catat Retur'
+                      : conditionStatus === 'RUSAK' || conditionStatus === 'HILANG'
+                      ? 'Konfirmasi & Catat Pengembalian'
                       : 'Konfirmasi Verifikasi'}
                   </button>
                 </div>
